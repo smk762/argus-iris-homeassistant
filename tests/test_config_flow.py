@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import aiohttp
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -121,4 +122,29 @@ async def test_reauth_replaces_the_token(hass: HomeAssistant, aioclient_mock, en
     assert result["reason"] == "reauth_successful"
     await hass.async_block_till_done()
     assert entry.data[CONF_TOKEN] == "new-secret"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_broker_that_times_out_is_unreachable(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(f"{BROKER}/health", exc=TimeoutError())
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: BROKER})
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_reauth_with_no_token_goes_read_only(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER, CONF_TOKEN: "old"}, unique_id=BROKER)
+    entry.add_to_hass(hass)
+    await _health(aioclient_mock)
+    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=403)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "still-set"})
+    assert result["errors"] == {CONF_TOKEN: "token_not_set"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "abort"
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert entry.data == {CONF_URL: BROKER}
+    assert entry.state is ConfigEntryState.LOADED
     await hass.config_entries.async_unload(entry.entry_id)

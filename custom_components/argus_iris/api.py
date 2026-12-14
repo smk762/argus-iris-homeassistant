@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -214,30 +214,34 @@ def service_ids(node: Mapping[str, Any]) -> list[str]:
 async def read_sse(chunks: AsyncIterator[bytes]) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """Parse an SSE byte stream into ``(event name, JSON object)`` pairs.
 
+    Chunks need not end on a line: a node object can be larger than one read.
     Comments (a line starting with ``:``) are the broker's keepalive and are
     discarded. A data payload that is not a JSON object is discarded too.
     """
     event_name = "message"
     data: list[str] = []
-    async for raw in chunks:
-        line = raw.decode("utf-8", "replace").rstrip("\r\n")
-        if line == "":
-            if data:
-                payload = _json_object("\n".join(data))
-                if payload is not None:
-                    yield event_name, payload
-            event_name = "message"
-            data = []
-            continue
-        if line.startswith(":"):
-            continue
-        field, _, value = line.partition(":")
-        if value.startswith(" "):
-            value = value[1:]
-        if field == "event":
-            event_name = value
-        elif field == "data":
-            data.append(value)
+    buffer = b""
+    async for chunk in chunks:
+        buffer += chunk
+        *lines, buffer = buffer.split(b"\n")
+        for raw in lines:
+            line = raw.decode("utf-8", "replace").rstrip("\r")
+            if line == "":
+                if data:
+                    payload = _json_object("\n".join(data))
+                    if payload is not None:
+                        yield event_name, payload
+                event_name = "message"
+                data = []
+                continue
+            if line.startswith(":"):
+                continue
+            field, _, value = line.partition(":")
+            value = value.removeprefix(" ")
+            if field == "event":
+                event_name = value
+            elif field == "data":
+                data.append(value)
 
 
 def _json_object(raw: str) -> dict[str, Any] | None:
@@ -274,7 +278,10 @@ class IrisClient:
             await self.check_token()
         return snapshot_from(health, nodes, leases)
 
-    async def events(self) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    async def events(
+        self, on_open: Callable[[], Awaitable[None]] | None = None
+    ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        """Yield stream events. ``on_open`` runs once the broker has accepted the stream."""
         try:
             async with self._session.get(
                 self._url("/events"),
@@ -283,9 +290,11 @@ class IrisClient:
             ) as resp:
                 if resp.status != 200:
                     raise IrisConnectionError(f"/events returned {resp.status}")
-                async for kind, payload in read_sse(resp.content):
+                if on_open is not None:
+                    await on_open()
+                async for kind, payload in read_sse(resp.content.iter_any()):
                     yield kind, payload
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise IrisConnectionError("event stream failed") from err
 
     async def check_token(self) -> None:
@@ -306,7 +315,7 @@ class IrisClient:
                 if resp.status not in {200, 404}:
                     raise IrisConnectionError(f"token check returned {resp.status}")
                 await resp.read()
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise IrisConnectionError("token check failed") from err
 
     async def _get_json(self, path: str) -> Any:
@@ -316,9 +325,9 @@ class IrisClient:
                     raise IrisConnectionError(f"{path} returned {resp.status}")
                 try:
                     return await resp.json(content_type=None)
-                except (json.JSONDecodeError, aiohttp.ContentTypeError) as err:
+                except ValueError as err:  # not JSON, or not text
                     raise IrisConnectionError(f"{path} was not JSON") from err
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise IrisConnectionError(f"{path} failed") from err
 
     @staticmethod

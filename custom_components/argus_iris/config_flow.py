@@ -73,36 +73,34 @@ class ArgusIrisConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """Start a new token prompt. The stored token was rejected."""
+        """Start a new token prompt. The stored token was rejected, or the broker has none."""
         url = entry_data.get(CONF_URL)
         self._url = url if isinstance(url, str) else None
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Replace the caller token."""
+        """Replace the caller token, or remove it and carry on read-only."""
         errors: dict[str, str] = {}
         if user_input is not None and self._url is not None:
-            errors = await self._check(self._url, user_input.get(CONF_TOKEN), require_token=True)
-            if not errors and self._token:
-                return self.async_update_reload_and_abort(
-                    self._get_reauth_entry(),
-                    data_updates={CONF_TOKEN: self._token},
-                )
+            errors = await self._check(self._url, user_input.get(CONF_TOKEN))
+            if not errors:
+                data = {CONF_URL: self._url}
+                if self._token:
+                    data[CONF_TOKEN] = self._token
+                return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_TOKEN): _TOKEN}),
+            data_schema=vol.Schema({vol.Optional(CONF_TOKEN): _TOKEN}),
             description_placeholders={"url": self._url or ""},
             errors=errors,
         )
 
-    async def _check(self, raw_url: str, raw_token: Any, *, require_token: bool = False) -> dict[str, str]:
+    async def _check(self, raw_url: str, raw_token: Any) -> dict[str, str]:
         try:
             url = normalize_broker_url(str(raw_url))
         except ValueError:
             return {"base": "invalid_url"}
         token = raw_token.strip() if isinstance(raw_token, str) else ""
-        if require_token and not token:
-            return {CONF_TOKEN: "invalid_auth"}
         client = IrisClient(async_get_clientsession(self.hass), url, token or None)
         try:
             snapshot = await client.poll()

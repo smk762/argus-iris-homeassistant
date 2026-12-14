@@ -94,3 +94,12 @@ async def test_sse_keeps_objects_and_drops_keepalive() -> None:
 
     assert [item async for item in read_sse(chunks())] == [("node", {"name": "dragon", "reachable": True})]
 
+
+
+async def test_sse_joins_a_line_split_across_reads() -> None:
+    async def chunks():
+        yield b'event: node\r\ndata: {"name": "dra'
+        yield b'gon"}\r\n\r\nevent: lease\ndata: {"lease_id": "q1"}\n'
+        yield b"\n"
+
+    assert [item async for item in read_sse(chunks())] == [("node", {"name": "dragon"}), ("lease", {"lease_id": "q1"})]

@@ -19,7 +19,7 @@
       },
       "reauth_confirm": {
         "title": "Update the caller token",
-        "description": "The broker at {url} rejected the caller token.",
+        "description": "The broker at {url} rejected the caller token, or has no caller token set. Enter a new one, or leave it empty to carry on read-only.",
         "data": {
           "token": "Caller token"
         }
@@ -35,7 +35,7 @@
     },
     "abort": {
       "already_configured": "This broker is already set up.",
-      "reauth_successful": "The caller token was updated."
+      "reauth_successful": "The caller token setting was updated."
     }
   },
   "entity": {

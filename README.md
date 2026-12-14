@@ -19,7 +19,7 @@ On the broker: queued leases, granted leases, admission mode (observe or enforce
 
 State comes from the broker's `/events` stream. A poll once a minute covers a dropped stream, and refreshes admission mode and the report-only flag, which the stream does not carry.
 
-The caller token is optional. Without one the integration is read-only. With one, a rejected token starts a reauthentication. Warm, evict and lease actions are not in this version.
+The caller token is optional. Without one the integration is read-only. With one, a token the broker rejects (or a broker that has no caller token set) starts a reauthentication, where the token can be replaced or left empty to go back to read-only. Warm, evict and lease actions are not in this version.
 
 ## Read surface
 

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.argus_iris.api import IrisConnectionError
 from custom_components.argus_iris.const import CONF_TOKEN, CONF_URL, DOMAIN
 
 from .broker import BROKER, HEALTH, LEASES, NODE
@@ -116,3 +119,72 @@ async def test_a_rejected_token_on_setup_starts_reauth(hass: HomeAssistant, aioc
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
+
+
+async def test_a_broker_without_a_caller_token_starts_reauth(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock_broker(aioclient_mock)
+    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=403)
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER, CONF_TOKEN: "unused"}, unique_id=BROKER)
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
+
+
+async def test_an_event_during_a_poll_survives_it(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock_broker(aioclient_mock)
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER}, unique_id=BROKER)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+
+    # The poll read /leases before g1 was released, and answers after the event.
+    real_poll = coordinator.client.poll
+
+    async def slow_poll():
+        snapshot = await real_poll()
+        await coordinator.apply_event("lease", {"lease_id": "g1", "state": "released"})
+        return snapshot
+
+    coordinator.client.poll = slow_poll
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor", f"{entry.entry_id}_granted_leases") == "0"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_returning_stream_polls_for_what_ended(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock_broker(aioclient_mock)
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER}, unique_id=BROKER)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    await hass.config_entries.async_unload(entry.entry_id)  # stop the real loop; drive one by hand
+
+    opens = 0
+    refreshes: list[int] = []
+
+    async def events(on_open):
+        nonlocal opens
+        opens += 1
+        if opens == 1:
+            raise IrisConnectionError("dropped")
+        await on_open()
+        await asyncio.Event().wait()
+        yield "node", {}
+
+    async def refresh() -> None:
+        refreshes.append(opens)
+
+    coordinator.client.events = events
+    coordinator.async_request_refresh = refresh
+    with patch("custom_components.argus_iris.coordinator._SSE_BACKOFF_START", 0):
+        task = asyncio.create_task(coordinator._stream_loop())
+        for _ in range(10):
+            await asyncio.sleep(0)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    assert refreshes == [1, 2]  # once when it dropped, once when it came back
