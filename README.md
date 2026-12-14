@@ -4,6 +4,20 @@ A [Home Assistant](https://www.home-assistant.io/) integration for [argus-iris](
 
 The broker add-on (running the broker on Home Assistant OS) is a later issue. This repository is the integration.
 
+## Install
+
+The integration installs through [HACS](https://hacs.xyz/) as a custom repository.
+
+[![Open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=smk762&repository=argus-iris-homeassistant&category=integration)
+
+1. Use the button above, or in HACS open the menu, choose **Custom repositories**, and add `https://github.com/smk762/argus-iris-homeassistant` with the type **Integration**.
+2. Download **Argus Iris** and restart Home Assistant.
+3. Add the integration and enter the broker URL (`http://host:8120`).
+
+[![Add the Argus Iris integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=argus_iris)
+
+A caller token is optional. `argus-iris token` prints it where the broker runs. Without one the integration only reads.
+
 ## What it shows
 
 One device per GPU node:
@@ -19,7 +33,94 @@ On the broker: queued leases, granted leases, admission mode (observe or enforce
 
 State comes from the broker's `/events` stream. A poll once a minute covers a dropped stream, and a node removed from the broker, which the stream does not announce.
 
-The caller token is optional. Without one the integration is read-only. With one, a token the broker rejects (or a broker that has no caller token set) starts a reauthentication, where the token can be replaced or left empty to go back to read-only. Warm, evict and lease actions are not in this version.
+The caller token is optional. Without one the integration is read-only. With one, a token the broker rejects (or a broker that has no caller token set) starts a reauthentication, where the token can be replaced or left empty to go back to read-only.
+
+## Actions and buttons
+
+These need a caller token. Without one the buttons are not created, and the actions fail with a message that says so.
+
+| Action | Fields | What it does |
+|---|---|---|
+| `argus_iris.warm` | `service`, `force` | Starts the service if it is down and loads it onto the GPU. `force` warms it although the broker says there is no room. |
+| `argus_iris.evict` | `resident`, `mode` | Frees the VRAM one resident holds. `mode` is `auto` (the default), `evict` (move it to the CPU) or `unload`. |
+
+A `resident` is `node/service`, or `node/service/model` for Ollama, as the broker's dashboard shows it. Both actions take `config_entry_id` when more than one broker is set up, and both return what the broker did as response data.
+
+Each service also gets two buttons on its GPU's device: **warm**, and **unload**, which frees every resident the service holds. Ollama has no warm button: the broker warms an Ollama model through a lease that names it.
+
+When the broker refuses, the error is its reason, for example "The broker refused: this broker is report-only (IRIS_REPORT_ONLY): it never acts" or "The broker refused: comfyui is busy (1): nothing was done; retry after the work finishes".
+
+## Events
+
+The integration fires these on the Home Assistant event bus. The broker has no such events: each is the difference between one stream update and the last, so nothing fires for changes made while the stream was down.
+
+| Event | Fires when | Data |
+|---|---|---|
+| `argus_iris_lease_queued` | A lease starts waiting. | `lease_id`, `tenant`, `kind`, `target`, `node`, `vram_mb`, `priority` |
+| `argus_iris_lease_granted` | A lease is granted, at once or after waiting. | The same. |
+| `argus_iris_resident_gone` | A resident no longer holds VRAM. | `node`, `resident`, `service`, `model`, `vram_mb` |
+| `argus_iris_agent_unreachable` | A node's agent stops answering. | `node`, `error` |
+
+`argus_iris_resident_gone` fires whatever the cause: an evict, idle-kill, the service unloading its own model, or its container stopping. The broker's stream does not say which. Every event also carries `config_entry_id`.
+
+## Example automations
+
+Entity ids below are examples. A GPU's entities are named after its node, and the broker's after its address.
+
+Free the GPU when the gaming PC wakes:
+
+```yaml
+automation:
+  - alias: Unload ComfyUI when the gaming PC wakes
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.gaming_pc
+        to: "on"
+    actions:
+      - action: button.press
+        target:
+          entity_id: button.rtx3090_comfyui_unload
+```
+
+Warm the voice model before the evening:
+
+```yaml
+automation:
+  - alias: Warm the voice service at six
+    triggers:
+      - trigger: time
+        at: "18:00:00"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.rtx4060_vram_free
+        above: 6000
+    actions:
+      - action: argus_iris.warm
+        data:
+          service: xtts-rtx4060
+```
+
+Say when work has been waiting for a GPU for ten minutes:
+
+```yaml
+automation:
+  - alias: A job has queued for ten minutes
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.iris_broker_local_8120_queued_leases
+        above: 0
+        for: "00:10:00"
+    actions:
+      - action: notify.notify
+        data:
+          message: "{{ states('sensor.iris_broker_local_8120_queued_leases') }} job(s) have waited ten minutes for a GPU."
+```
+
+## Diagnostics and repairs
+
+**Download diagnostics** on the integration's page gives the nodes and leases the integration holds and the broker's version. The caller token is redacted. Node and service addresses are not.
+
+When the broker advertises a read surface with a later major version than this integration understands, the integration stops reading it and raises a repair issue that says to update the integration.
 
 ## Read surface
 
