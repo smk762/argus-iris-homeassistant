@@ -10,7 +10,7 @@
         },
         "data_description": {
           "url": "http://host:8120, or the dashboard address ending in /ui/",
-          "token": "Leave empty to only read GPU state. Needed later for warm and evict."
+          "token": "Leave empty to only read GPU state. Needed for warm, evict and the buttons."
         }
       },
       "confirm": {
@@ -40,13 +40,27 @@
   },
   "entity": {
     "sensor": {
-      "vram_used": { "name": "VRAM used" },
-      "vram_free": { "name": "VRAM free" },
-      "vram_total": { "name": "VRAM total" },
-      "utilisation": { "name": "Utilisation" },
-      "host_ram_available": { "name": "Host RAM available" },
-      "queued_leases": { "name": "Queued leases" },
-      "granted_leases": { "name": "Granted leases" },
+      "vram_used": {
+        "name": "VRAM used"
+      },
+      "vram_free": {
+        "name": "VRAM free"
+      },
+      "vram_total": {
+        "name": "VRAM total"
+      },
+      "utilisation": {
+        "name": "Utilisation"
+      },
+      "host_ram_available": {
+        "name": "Host RAM available"
+      },
+      "queued_leases": {
+        "name": "Queued leases"
+      },
+      "granted_leases": {
+        "name": "Granted leases"
+      },
       "admission_mode": {
         "name": "Admission mode",
         "state": {
@@ -56,8 +70,96 @@
       }
     },
     "binary_sensor": {
-      "agent_reachable": { "name": "Agent" },
-      "report_only": { "name": "Report-only" }
+      "agent_reachable": {
+        "name": "Agent"
+      },
+      "report_only": {
+        "name": "Report-only"
+      }
+    },
+    "button": {
+      "warm": {
+        "name": "Warm"
+      },
+      "unload": {
+        "name": "Unload"
+      }
+    }
+  },
+  "services": {
+    "warm": {
+      "name": "Warm a service",
+      "description": "Starts a service if it is down and loads it onto the GPU. Needs a caller token.",
+      "fields": {
+        "service": {
+          "name": "Service",
+          "description": "The service id, as in the entity names (for example comfyui)."
+        },
+        "force": {
+          "name": "Force",
+          "description": "Warm it although the broker says the GPU has no room."
+        },
+        "config_entry_id": {
+          "name": "Broker",
+          "description": "Which broker. Only needed when more than one is set up."
+        }
+      }
+    },
+    "evict": {
+      "name": "Evict a resident",
+      "description": "Frees the VRAM one resident holds. Needs a caller token.",
+      "fields": {
+        "resident": {
+          "name": "Resident",
+          "description": "The resident id: node/service, or node/service/model (for example rtx4060/ollama/llama3:8b)."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Auto moves it to the CPU where the service can, and unloads it otherwise."
+        },
+        "config_entry_id": {
+          "name": "Broker",
+          "description": "Which broker. Only needed when more than one is set up."
+        }
+      }
+    }
+  },
+  "selector": {
+    "evict_mode": {
+      "options": {
+        "auto": "Auto",
+        "evict": "Move to the CPU",
+        "unload": "Unload"
+      }
+    }
+  },
+  "exceptions": {
+    "no_token": {
+      "message": "This broker was set up without a caller token, so it is read-only. Reconfigure it with a token to warm or evict."
+    },
+    "token_rejected": {
+      "message": "The broker rejected the caller token. Enter a new one in the reauthentication prompt."
+    },
+    "refused": {
+      "message": "The broker refused: {reason}"
+    },
+    "unreachable": {
+      "message": "The broker did not answer."
+    },
+    "nothing_loaded": {
+      "message": "{service} holds no VRAM, so there is nothing to unload."
+    },
+    "no_such_broker": {
+      "message": "No argus-iris broker with that id is set up and running."
+    },
+    "which_broker": {
+      "message": "More than one argus-iris broker is set up. Say which with config_entry_id."
+    }
+  },
+  "issues": {
+    "broker_newer": {
+      "title": "The argus-iris broker is newer than this integration",
+      "description": "The broker at {url} advertises read surface {version}. This integration understands version 1.x only, so it has stopped reading that broker. Update the Argus Iris integration through HACS, then reload it."
     }
   }
 }

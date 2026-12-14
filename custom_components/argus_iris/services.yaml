@@ -1,0 +1,35 @@
+warm:
+  fields:
+    service:
+      required: true
+      example: comfyui
+      selector:
+        text:
+    force:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: argus_iris
+evict:
+  fields:
+    resident:
+      required: true
+      example: rtx3090/comfyui
+      selector:
+        text:
+    mode:
+      default: auto
+      selector:
+        select:
+          translation_key: evict_mode
+          options:
+            - auto
+            - evict
+            - unload
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: argus_iris

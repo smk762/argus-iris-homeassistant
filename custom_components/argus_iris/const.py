@@ -9,7 +9,7 @@ DOMAIN = "argus_iris"
 CONF_URL = "url"
 CONF_TOKEN = "token"
 
-PLATFORMS = ["sensor", "binary_sensor"]
+PLATFORMS = ["sensor", "binary_sensor", "button"]
 
 # /health wire key the broker must advertise. argus-iris#155 owns publishing it.
 # The value is "MAJOR.MINOR". A minor only adds, so any minor of a known major
@@ -25,3 +25,18 @@ POLL_INTERVAL = timedelta(seconds=60)
 
 HEALTH_MODE_TO_ADMISSION = {"observe-only": "observe", "admission": "enforce"}
 ADMISSION_MODES = ["observe", "enforce"]
+
+ACTION_WARM = "warm"
+ACTION_EVICT = "evict"
+EVICT_MODES = ["auto", "evict", "unload"]
+
+# Fired on the Home Assistant event bus, from changes the event stream reports.
+# The broker has no such events of its own: they are the difference between one
+# node or lease body and the last one held.
+EVENT_LEASE_QUEUED = "argus_iris_lease_queued"
+EVENT_LEASE_GRANTED = "argus_iris_lease_granted"
+EVENT_RESIDENT_GONE = "argus_iris_resident_gone"
+EVENT_AGENT_UNREACHABLE = "argus_iris_agent_unreachable"
+
+# An Ollama model is warmed by a lease that names it, never per service.
+ADAPTERS_WITHOUT_WARM = frozenset({"ollama"})

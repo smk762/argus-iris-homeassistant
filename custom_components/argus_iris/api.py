@@ -30,6 +30,12 @@ kinds are ignored, as that document asks.
 ``GET /auth/caller`` with the caller token
     Checks the token and changes nothing. 204: accepted. 401: rejected.
     403: the broker has no caller token.
+
+Two writes, which are not part of the read surface but have stable status codes
+and a ``detail`` that says why: ``POST /services/{id}/warm`` and
+``POST /residents/{id}/evict``, both with the caller token. 401: bad token.
+403: no caller token on the broker, or it is report-only. 404: unknown id.
+409: refused (busy, no room). 422: that service cannot do it.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import aiohttp
 
@@ -51,6 +57,8 @@ from .const import (
 )
 
 _REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=10)
+# A warm waits for the service to come up, and an evict for the memory to come back.
+_ACTION_TIMEOUT = aiohttp.ClientTimeout(total=180)
 # The broker sends a comment every 15s. Drop the stream if nothing arrives.
 _STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=45)
 
@@ -85,6 +93,15 @@ class IrisAuthError(IrisError):
 
 class IrisTokenUnsetError(IrisError):
     """The broker has no caller token, so it cannot accept one."""
+
+
+class IrisRefusedError(IrisError):
+    """The broker answered a warm or an evict with a refusal. ``detail`` is its reason."""
+
+    def __init__(self, status: int, detail: str) -> None:
+        self.status = status
+        self.detail = detail
+        super().__init__(f"{status}: {detail}")
 
 
 def normalize_broker_url(value: str) -> str:
@@ -224,6 +241,25 @@ def service_facts(node: Mapping[str, Any], service_id: str) -> dict[str, Any] | 
     }
 
 
+def residents_of(node: Mapping[str, Any], service_id: str) -> list[dict[str, Any]]:
+    """The residents one service holds on one node."""
+    residents = node.get("residents")
+    if not isinstance(residents, list):
+        return []
+    return [item for item in residents if isinstance(item, dict) and item.get("service") == service_id]
+
+
+def service_adapter(node: Mapping[str, Any], service_id: str) -> str | None:
+    services = node.get("services")
+    if not isinstance(services, list):
+        return None
+    for item in services:
+        if isinstance(item, dict) and item.get("id") == service_id:
+            adapter = item.get("adapter")
+            return adapter if isinstance(adapter, str) else None
+    return None
+
+
 def service_ids(node: Mapping[str, Any]) -> list[str]:
     services = node.get("services")
     if not isinstance(services, list):
@@ -264,6 +300,17 @@ async def read_sse(chunks: AsyncIterator[bytes]) -> AsyncIterator[tuple[str, dic
                 data.append(value)
 
 
+def _detail(body: Any) -> str | None:
+    """The reason in a FastAPI error body: a string, or a list of validation messages."""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, list):
+        parts = [item["msg"] for item in detail if isinstance(item, dict) and isinstance(item.get("msg"), str)]
+        return "; ".join(parts) or None
+    return None
+
+
 def _json_object(raw: str) -> dict[str, Any] | None:
     try:
         parsed = json.loads(raw)
@@ -275,7 +322,7 @@ def _json_object(raw: str) -> dict[str, Any] | None:
 
 
 class IrisClient:
-    """The broker routes this integration reads. The token is sent only to /auth/caller."""
+    """The broker routes this integration uses. The token is sent only to /auth/caller, warm and evict."""
 
     def __init__(self, session: aiohttp.ClientSession, url: str, token: str | None = None) -> None:
         self._session = session
@@ -284,6 +331,38 @@ class IrisClient:
 
     def _url(self, path: str) -> str:
         return f"{self.url}{path}"
+
+    @property
+    def has_token(self) -> bool:
+        return bool(self._token)
+
+    async def warm(self, service_id: str, *, force: bool = False) -> dict[str, Any]:
+        """Bring a service up and warm. ``force`` warms it although the node has no room."""
+        return await self._post(f"/services/{quote(service_id, safe='')}/warm", {"force": "true"} if force else {})
+
+    async def evict(self, resident_id: str, *, mode: str = "auto") -> dict[str, Any]:
+        """Free a resident's VRAM. A resident id is ``node/service[/model]``, slashes and all."""
+        return await self._post(f"/residents/{quote(resident_id, safe='/')}/evict", {"mode": mode})
+
+    async def _post(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+        try:
+            async with self._session.post(
+                self._url(path),
+                params=params,
+                headers={"Authorization": f"Bearer {self._token or ''}"},
+                timeout=_ACTION_TIMEOUT,
+            ) as resp:
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError:
+                    body = None
+                if resp.status == 200:
+                    return body if isinstance(body, dict) else {}
+                if resp.status == 401:
+                    raise IrisAuthError
+                raise IrisRefusedError(resp.status, _detail(body) or f"HTTP {resp.status}")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise IrisConnectionError(f"{path} failed") from err
 
     async def poll(self) -> Snapshot:
         """Read health, nodes and leases, and check the caller token when one is stored.
