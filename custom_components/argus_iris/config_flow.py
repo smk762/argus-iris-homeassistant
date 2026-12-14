@@ -1,0 +1,127 @@
+"""Config flow for Argus Iris."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import urlsplit
+
+import voluptuous as vol
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+
+from .api import (
+    IrisAuthError,
+    IrisClient,
+    IrisConnectionError,
+    IrisNotIrisError,
+    IrisTokenUnsetError,
+    IrisUnknownSurfaceError,
+    normalize_broker_url,
+)
+from .const import CONF_TOKEN, CONF_URL, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+_URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
+_TOKEN = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
+class ArgusIrisConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Ask for a broker URL and an optional caller token."""
+
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._url: str | None = None
+        self._token: str | None = None
+        self._broker_version = ""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Collect the broker URL and, when the user wants actions later, the caller token."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self._check(user_input.get(CONF_URL, ""), user_input.get(CONF_TOKEN))
+            if not errors and self._url is not None:
+                await self.async_set_unique_id(self._url)
+                self._abort_if_unique_id_configured()
+                return await self.async_step_confirm()
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_URL): _URL,
+                    vol.Optional(CONF_TOKEN): _TOKEN,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the broker version from /health before creating the entry."""
+        if user_input is not None and self._url is not None:
+            data = {CONF_URL: self._url}
+            if self._token:
+                data[CONF_TOKEN] = self._token
+            return self.async_create_entry(title=_title(self._url), data=data)
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders={"version": self._broker_version, "url": self._url or ""},
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Start a new token prompt. The stored token was rejected, or the broker has none."""
+        url = entry_data.get(CONF_URL)
+        self._url = url if isinstance(url, str) else None
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Replace the caller token, or remove it and carry on read-only."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._url is not None:
+            errors = await self._check(self._url, user_input.get(CONF_TOKEN))
+            if not errors:
+                data = {CONF_URL: self._url}
+                if self._token:
+                    data[CONF_TOKEN] = self._token
+                return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Optional(CONF_TOKEN): _TOKEN}),
+            description_placeholders={"url": self._url or ""},
+            errors=errors,
+        )
+
+    async def _check(self, raw_url: str, raw_token: Any) -> dict[str, str]:
+        try:
+            url = normalize_broker_url(str(raw_url))
+        except ValueError:
+            return {"base": "invalid_url"}
+        token = raw_token.strip() if isinstance(raw_token, str) else ""
+        client = IrisClient(async_get_clientsession(self.hass), url, token or None)
+        try:
+            snapshot = await client.poll()
+        except IrisConnectionError:
+            _LOGGER.debug("broker unreachable at %s", url)
+            return {"base": "cannot_connect"}
+        except IrisNotIrisError:
+            return {"base": "not_iris"}
+        except IrisUnknownSurfaceError:
+            _LOGGER.debug("unsupported read surface at %s", url)
+            return {"base": "unknown_read_surface"}
+        except IrisAuthError:
+            return {CONF_TOKEN: "invalid_auth"}
+        except IrisTokenUnsetError:
+            return {CONF_TOKEN: "token_not_set"}
+        self._url = url
+        self._token = token or None
+        self._broker_version = snapshot.broker_version or "unknown"
+        return {}
+
+
+def _title(url: str) -> str:
+    parts = urlsplit(url)
+    return parts.netloc or url

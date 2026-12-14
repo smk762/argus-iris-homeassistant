@@ -1,0 +1,63 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to an argus-iris broker",
+        "description": "The broker URL. A caller token is optional: without one the integration is read-only.",
+        "data": {
+          "url": "Broker URL",
+          "token": "Caller token"
+        },
+        "data_description": {
+          "url": "http://host:8120, or the dashboard address ending in /ui/",
+          "token": "Leave empty to only read GPU state. Needed later for warm and evict."
+        }
+      },
+      "confirm": {
+        "title": "Broker found",
+        "description": "argus-iris {version} at {url}."
+      },
+      "reauth_confirm": {
+        "title": "Update the caller token",
+        "description": "The broker at {url} rejected the caller token, or has no caller token set. Enter a new one, or leave it empty to carry on read-only.",
+        "data": {
+          "token": "Caller token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach that address.",
+      "invalid_url": "Enter an http or https URL with a host. The only path accepted is /ui/.",
+      "not_iris": "That address answered, and it is not an argus-iris broker.",
+      "unknown_read_surface": "This broker does not advertise read surface version 1.x, the only one this integration understands. A broker without one is too old; a newer major needs a newer integration.",
+      "invalid_auth": "The caller token was rejected.",
+      "token_not_set": "This broker has no caller token set."
+    },
+    "abort": {
+      "already_configured": "This broker is already set up.",
+      "reauth_successful": "The caller token setting was updated."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "vram_used": { "name": "VRAM used" },
+      "vram_free": { "name": "VRAM free" },
+      "vram_total": { "name": "VRAM total" },
+      "utilisation": { "name": "Utilisation" },
+      "host_ram_available": { "name": "Host RAM available" },
+      "queued_leases": { "name": "Queued leases" },
+      "granted_leases": { "name": "Granted leases" },
+      "admission_mode": {
+        "name": "Admission mode",
+        "state": {
+          "observe": "Observe",
+          "enforce": "Enforce"
+        }
+      }
+    },
+    "binary_sensor": {
+      "agent_reachable": { "name": "Agent" },
+      "report_only": { "name": "Report-only" }
+    }
+  }
+}
