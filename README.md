@@ -2,7 +2,10 @@
 
 A [Home Assistant](https://www.home-assistant.io/) integration for [argus-iris](https://github.com/smk762/argus-iris), the VRAM-aware GPU lease broker. It reads a broker on the LAN and exposes each GPU, the services holding VRAM on it, and the broker's queue.
 
-The broker add-on (running the broker on Home Assistant OS) is a later issue. This repository is the integration.
+This repository holds two things:
+
+- the **integration** (`custom_components/argus_iris`), installed through HACS, for a broker anywhere on the LAN;
+- the **broker add-on** (`argus_iris_broker`), for running the broker itself on Home Assistant OS when there is no other always-on machine. See [Broker add-on](#broker-add-on).
 
 ## Install
 
@@ -121,6 +124,16 @@ automation:
 **Download diagnostics** on the integration's page gives the nodes and leases the integration holds and the broker's version. The caller token is redacted. Node and service addresses are not.
 
 When the broker advertises a read surface with a later major version than this integration understands, the integration stops reading it and raises a repair issue that says to update the integration.
+
+## Broker add-on
+
+The add-on runs the broker and its dashboard on the Home Assistant machine. The broker needs no GPU; the agents stay on the GPU machines. A broker already running elsewhere does not need it: give the integration its URL.
+
+[![Add this add-on repository to Home Assistant.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsmk762%2Fargus-iris-homeassistant)
+
+Add the repository with the button, or under **Settings → Add-ons → Add-on store → Repositories**, then install **Argus Iris broker**. Its dashboard appears in the sidebar for administrators, and Home Assistant offers the integration with the broker's address and token filled in. [argus_iris_broker/DOCS.md](argus_iris_broker/DOCS.md) has the options, the port and how the panel is protected.
+
+The add-on builds on the first broker release that has the read surface and ingress support. Until that release exists it cannot be installed.
 
 ## Read surface
 

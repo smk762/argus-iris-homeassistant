@@ -1,0 +1,30 @@
+name: Argus Iris broker
+version: "0.1.0"
+slug: argus_iris_broker
+description: The argus-iris GPU lease broker and its dashboard. Needs no GPU; agents stay on the GPU machines.
+url: https://github.com/smk762/argus-iris-homeassistant/tree/main/argus_iris_broker
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+# The Supervisor API: this add-on's own hostname, and announcing the broker to the integration.
+hassio_api: true
+discovery:
+  - argus_iris
+ingress: true
+ingress_port: 8099
+# With the trailing slash: the broker redirects /ui to an absolute URL, which ingress cannot follow.
+ingress_entry: /ui/
+panel_title: Iris
+panel_icon: mdi:expansion-card
+panel_admin: true
+ports:
+  8120/tcp: null
+ports_description:
+  8120/tcp: Broker API, for agents that announce themselves and for callers on the LAN. Writes need a token.
+options:
+  admission: observe
+schema:
+  admission: list(observe|enforce)
+  agent_token: password?

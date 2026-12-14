@@ -1,0 +1,47 @@
+# Argus Iris broker
+
+This add-on runs the argus-iris broker and its dashboard on the Home Assistant machine. The broker needs no GPU: it reads an agent on each GPU machine over the LAN. The agent is not an add-on. Install it on each GPU machine as the [argus-iris documentation](https://github.com/smk762/argus-iris#readme) describes.
+
+## Setting up
+
+1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
+2. In the dashboard's **Manage** tab, add each GPU machine by its agent address (`http://<gpu-machine>:9110`), then its services.
+3. Home Assistant offers the **Argus Iris** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
+
+## Options
+
+| Option | What it does |
+|---|---|
+| **Admission mode** | `observe` (the default) grants every lease at once and records whether it would have fit. `enforce` queues what does not fit and evicts idle models to make room. Run `observe` first. |
+| **Agent token** | The `IRIS_AGENT_TOKEN` your agents run with. The broker needs it to start and stop containers through an agent, and to accept an agent that announces itself. |
+
+Nodes and services are not options. They are added in the dashboard and kept in the add-on's data, which is part of its backup.
+
+## The port
+
+Port 8120, the broker's API, is closed by default. The dashboard and the integration do not need it: the dashboard goes through Home Assistant, and the integration reaches the add-on on Home Assistant's internal network.
+
+Open it under **Network** when something on the LAN has to reach the broker:
+
+- an agent started with `IRIS_BROKER_URL`, which announces itself to the broker instead of being added in the dashboard (this also needs the agent token above);
+- a caller that takes leases.
+
+Reading needs no token. Every write on that port still needs one.
+
+## Tokens
+
+The broker makes its caller and operator tokens on its first start and keeps them in the add-on's data. Through the sidebar panel you never type one: Home Assistant has already checked that you are an administrator, and the add-on adds the tokens to what the dashboard sends. The integration gets the caller token through discovery.
+
+This version has no way to show the tokens. A caller on the LAN that needs the caller token cannot be given it yet.
+
+The dashboard opened directly on port 8120 (not through the sidebar) can read, and its write buttons do not work.
+
+## How the sidebar panel is protected
+
+- The add-on's panel port accepts connections only from Home Assistant's ingress proxy, which only lets a signed-in administrator through.
+- The add-on replaces any `Authorization` header from the browser with the broker's own token: the operator token for the Manage tab's routes, the caller token for everything else. The tokens go only to the broker inside the add-on.
+- The broker's own rules are unchanged. Every write still needs a token, and a write sent from another website is still refused, because the add-on passes the browser's `Origin` header through untouched.
+
+## Why it starts as root
+
+Home Assistant creates the add-on's data directory owned by root, the broker runs as an unprivileged user (uid 8120), and the broker refuses a token file it does not own. The add-on starts as root only to hand the data directory to that user. It drops to that user before it starts the broker or listens on any port.
