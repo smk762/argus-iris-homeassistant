@@ -1,11 +1,13 @@
 """HTTP client for the argus-iris broker read surface.
 
-Read surface version 1, which this integration will set up against:
+Read surface major version 1 (the broker's ``docs/read-surface.md``), which
+this integration will set up against. Unknown fields, lease states and event
+kinds are ignored, as that document asks.
 
 ``GET /health``
     ``service`` is ``argus-iris``. ``version`` is the broker version, shown in
-    the config flow. ``wire.read_surface_version`` is ``"1"``. ``mode`` is
-    ``observe-only`` or ``admission``. ``report_only`` is a bool.
+    the config flow. ``wire.read_surface_version`` is ``"1.<minor>"``. ``mode``
+    is ``observe-only`` or ``admission``. ``report_only`` is a bool.
 
 ``GET /nodes``
     A list of node objects. Each has ``name``, ``reachable``, optional ``gpu``
@@ -21,11 +23,13 @@ Read surface version 1, which this integration will set up against:
 ``GET /events``
     Server-sent events. ``event: node`` carries one node object, ``event: lease``
     carries one lease record, and ``: keepalive`` is a comment. A lease whose
-    state is no longer queued or granted has ended.
+    state is no longer queued or granted has ended. On connect the broker
+    replays every node and active lease, then sends one ``event: ready`` with
+    ``mode`` and ``report_only``: a node or lease not replayed before it is gone.
 
-``GET /directory/argus-iris-ha-probe`` with the caller token
-    Not part of the read surface. It only checks the token: the peer name is one
-    no broker has, so a good token is a 404 and a bad token is a 401.
+``GET /auth/caller`` with the caller token
+    Checks the token and changes nothing. 204: accepted. 401: rejected.
+    403: the broker has no caller token.
 """
 
 from __future__ import annotations
@@ -42,9 +46,8 @@ import aiohttp
 from .const import (
     ACTIVE_LEASE_STATES,
     HEALTH_MODE_TO_ADMISSION,
-    KNOWN_READ_SURFACE_VERSIONS,
+    KNOWN_READ_SURFACE_MAJORS,
     READ_SURFACE_WIRE_KEY,
-    TOKEN_PROBE_PEER,
 )
 
 _REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -109,6 +112,14 @@ def read_surface_version(health: Mapping[str, Any]) -> str | None:
     return version
 
 
+def surface_is_known(version: str | None) -> bool:
+    """Whether a ``MAJOR.MINOR`` read-surface version has a major this integration speaks."""
+    if not version:
+        return False
+    major, dot, minor = version.partition(".")
+    return major in KNOWN_READ_SURFACE_MAJORS and bool(dot) and minor.isdecimal()
+
+
 @dataclass
 class Snapshot:
     """One consistent read of the broker."""
@@ -145,6 +156,15 @@ class Snapshot:
                 self.leases.pop(lease_id, None)
             return True
         return False
+
+    def apply_ready(self, payload: Mapping[str, Any], nodes: set[str], leases: set[str]) -> None:
+        """End a connect replay: keep only what it replayed, and take the broker's mode."""
+        self.nodes = {name: node for name, node in self.nodes.items() if name in nodes}
+        self.leases = {lease_id: rec for lease_id, rec in self.leases.items() if lease_id in leases}
+        if payload.get("mode") in HEALTH_MODE_TO_ADMISSION:
+            self.admission = HEALTH_MODE_TO_ADMISSION[payload["mode"]]
+        if isinstance(payload.get("report_only"), bool):
+            self.report_only = payload["report_only"]
 
 
 def snapshot_from(health: Mapping[str, Any], nodes: Any, leases: Any) -> Snapshot:
@@ -255,7 +275,7 @@ def _json_object(raw: str) -> dict[str, Any] | None:
 
 
 class IrisClient:
-    """The broker routes this integration reads. The token is sent only to the probe."""
+    """The broker routes this integration reads. The token is sent only to /auth/caller."""
 
     def __init__(self, session: aiohttp.ClientSession, url: str, token: str | None = None) -> None:
         self._session = session
@@ -301,10 +321,9 @@ class IrisClient:
         """Raise when the stored caller token is rejected or the broker has none."""
         if not self._token:
             return
-        url = self._url(f"/directory/{TOKEN_PROBE_PEER}")
         try:
             async with self._session.get(
-                url,
+                self._url("/auth/caller"),
                 headers={"Authorization": f"Bearer {self._token}"},
                 timeout=_REQUEST_TIMEOUT,
             ) as resp:
@@ -312,9 +331,8 @@ class IrisClient:
                     raise IrisAuthError
                 if resp.status == 403:
                     raise IrisTokenUnsetError
-                if resp.status not in {200, 404}:
+                if resp.status != 204:
                     raise IrisConnectionError(f"token check returned {resp.status}")
-                await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise IrisConnectionError("token check failed") from err
 
@@ -338,6 +356,6 @@ class IrisClient:
             service = health.get("service")
             raise IrisNotIrisError(service if isinstance(service, str) else None)
         version = read_surface_version(health)
-        if version not in KNOWN_READ_SURFACE_VERSIONS:
+        if not surface_is_known(version):
             raise IrisUnknownSurfaceError(version)
 

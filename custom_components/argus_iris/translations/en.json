@@ -29,7 +29,7 @@
       "cannot_connect": "Could not reach that address.",
       "invalid_url": "Enter an http or https URL with a host. The only path accepted is /ui/.",
       "not_iris": "That address answered, and it is not an argus-iris broker.",
-      "unknown_read_surface": "This broker does not advertise read surface 1, which is the only surface this integration understands.",
+      "unknown_read_surface": "This broker does not advertise read surface version 1.x, the only one this integration understands. A broker without one is too old; a newer major needs a newer integration.",
       "invalid_auth": "The caller token was rejected.",
       "token_not_set": "This broker has no caller token set."
     },

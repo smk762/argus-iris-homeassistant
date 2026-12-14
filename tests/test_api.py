@@ -11,8 +11,8 @@ from custom_components.argus_iris.api import (
     read_surface_version,
     service_facts,
     snapshot_from,
+    surface_is_known,
 )
-from custom_components.argus_iris.const import KNOWN_READ_SURFACE_VERSIONS
 
 from .broker import HEALTH, LEASES, NODE
 
@@ -38,9 +38,22 @@ def test_normalize_rejects_anything_but_an_origin(value: str) -> None:
 
 
 def test_read_surface_version_is_the_wire_field() -> None:
-    assert read_surface_version(HEALTH) == "1"
+    assert read_surface_version(HEALTH) == "1.0"
     assert read_surface_version({"wire": {}}) is None
-    assert "1" in KNOWN_READ_SURFACE_VERSIONS
+
+
+@pytest.mark.parametrize(("version", "known"), [("1.0", True), ("1.7", True), ("2.0", False), ("1", False), ("1.x", False), (None, False)])
+def test_any_minor_of_major_one_is_known(version: str | None, known: bool) -> None:
+    assert surface_is_known(version) is known
+
+
+def test_ready_drops_what_the_replay_left_out() -> None:
+    snapshot = snapshot_from(HEALTH, [NODE, {"name": "gone"}], LEASES)
+    snapshot.apply_ready({"mode": "observe-only", "report_only": True}, {"dragon"}, {"q1"})
+    assert set(snapshot.nodes) == {"dragon"}
+    assert set(snapshot.leases) == {"q1"}
+    assert snapshot.admission == "observe"
+    assert snapshot.report_only is True
 
 
 def test_snapshot_keeps_active_leases_and_maps_admission() -> None:

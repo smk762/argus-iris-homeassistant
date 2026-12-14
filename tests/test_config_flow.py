@@ -43,9 +43,9 @@ async def test_read_only_setup_shows_the_version_then_creates(hass: HomeAssistan
     assert result["result"].unique_id == BROKER
 
 
-async def test_token_accepted_when_the_probe_is_unknown(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
+async def test_an_accepted_token_is_stored(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
     await _health(aioclient_mock)
-    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=404)
+    aioclient_mock.get(f"{BROKER}/auth/caller", status=204)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_URL: BROKER, CONF_TOKEN: "caller-secret"}
@@ -58,7 +58,7 @@ async def test_token_accepted_when_the_probe_is_unknown(hass: HomeAssistant, aio
 
 async def test_rejected_token_stays_on_the_form(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
     await _health(aioclient_mock)
-    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=401)
+    aioclient_mock.get(f"{BROKER}/auth/caller", status=401)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: BROKER, CONF_TOKEN: "nope"})
     assert result["type"] == "form"
@@ -68,7 +68,7 @@ async def test_rejected_token_stays_on_the_form(hass: HomeAssistant, aioclient_m
 
 async def test_token_on_a_broker_that_has_none(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
     await _health(aioclient_mock)
-    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=403)
+    aioclient_mock.get(f"{BROKER}/auth/caller", status=403)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: BROKER, CONF_TOKEN: "nope"})
     assert result["errors"] == {CONF_TOKEN: "token_not_set"}
@@ -81,13 +81,13 @@ async def test_unknown_read_surface_is_refused(hass: HomeAssistant, aioclient_mo
     assert result["errors"] == {"base": "unknown_read_surface"}
 
     aioclient_mock.clear_requests()
-    await _health(aioclient_mock, {**HEALTH, "wire": {"read_surface_version": "9"}})
+    await _health(aioclient_mock, {**HEALTH, "wire": {"read_surface_version": "2.0"}})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: BROKER})
     assert result["errors"] == {"base": "unknown_read_surface"}
 
 
 async def test_not_iris_and_unreachable_and_a_bad_url(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
-    await _health(aioclient_mock, {"service": "something-else", "wire": {"read_surface_version": "1"}})
+    await _health(aioclient_mock, {"service": "something-else", "wire": {"read_surface_version": "1.0"}})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: BROKER})
     assert result["errors"] == {"base": "not_iris"}
@@ -114,7 +114,7 @@ async def test_reauth_replaces_the_token(hass: HomeAssistant, aioclient_mock, en
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER, CONF_TOKEN: "old"}, unique_id=BROKER)
     entry.add_to_hass(hass)
     await _health(aioclient_mock)
-    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=404)
+    aioclient_mock.get(f"{BROKER}/auth/caller", status=204)
     result = await entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "new-secret"})
@@ -137,7 +137,7 @@ async def test_reauth_with_no_token_goes_read_only(hass: HomeAssistant, aioclien
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER, CONF_TOKEN: "old"}, unique_id=BROKER)
     entry.add_to_hass(hass)
     await _health(aioclient_mock)
-    aioclient_mock.get(f"{BROKER}/directory/argus-iris-ha-probe", status=403)
+    aioclient_mock.get(f"{BROKER}/auth/caller", status=403)
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: "still-set"})
     assert result["errors"] == {CONF_TOKEN: "token_not_set"}

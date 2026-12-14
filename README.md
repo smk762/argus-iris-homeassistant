@@ -17,15 +17,17 @@ Per service on that node: up, VRAM held, idle time, busy, pinned.
 
 On the broker: queued leases, granted leases, admission mode (observe or enforce), and whether it is report-only.
 
-State comes from the broker's `/events` stream. A poll once a minute covers a dropped stream, and refreshes admission mode and the report-only flag, which the stream does not carry.
+State comes from the broker's `/events` stream. A poll once a minute covers a dropped stream, and a node removed from the broker, which the stream does not announce.
 
 The caller token is optional. Without one the integration is read-only. With one, a token the broker rejects (or a broker that has no caller token set) starts a reauthentication, where the token can be replaced or left empty to go back to read-only. Warm, evict and lease actions are not in this version.
 
 ## Read surface
 
-Setup refuses a broker that does not advertise read surface **1** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [argus-iris#155](https://github.com/smk762/argus-iris/issues/155). The routes and fields version 1 covers are listed at the top of `custom_components/argus_iris/api.py`.
+Setup refuses a broker that does not advertise read surface **1.x** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [argus-iris#155](https://github.com/smk762/argus-iris/issues/155): a minor version only adds, so any `1.<minor>` is accepted, and unknown fields, lease states and event kinds are ignored. The routes and fields the integration reads are listed at the top of `custom_components/argus_iris/api.py`.
 
-A broker with no such field, or any version other than `1`, is rejected with a config-flow error. The broker running today (before #155) does not advertise it, so this integration will not set up against it until that field is published.
+A broker with no such field (0.3.0 and earlier), or with another major version, is rejected with a config-flow error. No released broker advertises it yet, so this integration will not set up until one with #155 ships.
+
+A caller token is checked with `GET /auth/caller`, which is part of the same surface and changes nothing on the broker.
 
 ## Develop
 

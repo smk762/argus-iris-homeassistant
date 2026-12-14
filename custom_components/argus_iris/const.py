@@ -12,18 +12,15 @@ CONF_TOKEN = "token"
 PLATFORMS = ["sensor", "binary_sensor"]
 
 # /health wire key the broker must advertise. argus-iris#155 owns publishing it.
-# This integration speaks only version 1 of that surface (see README).
+# The value is "MAJOR.MINOR". A minor only adds, so any minor of a known major
+# is understood; another major is not (see README).
 READ_SURFACE_WIRE_KEY = "read_surface_version"
-KNOWN_READ_SURFACE_VERSIONS = frozenset({"1"})
-
-# GET /directory/<this> checks a caller token without changing broker state.
-# 401: rejected. 403: the broker has no caller token. 404: the token was accepted.
-TOKEN_PROBE_PEER = "argus-iris-ha-probe"
+KNOWN_READ_SURFACE_MAJORS = frozenset({"1"})
 
 ACTIVE_LEASE_STATES = frozenset({"queued", "granted"})
 
-# SSE is the live path. This poll covers a dropped stream and the fields the
-# stream does not carry (admission mode, report-only).
+# SSE is the live path. This poll covers a dropped stream, and a node removed
+# from the broker, which the stream does not announce.
 POLL_INTERVAL = timedelta(seconds=60)
 
 HEALTH_MODE_TO_ADMISSION = {"observe-only": "observe", "admission": "enforce"}

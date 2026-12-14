@@ -10,7 +10,7 @@ HEALTH: dict[str, Any] = {
     "service": "argus-iris",
     "version": "0.4.0",
     "status": "ok",
-    "wire": {"read_surface_version": "1", "lease_version": "1.1"},
+    "wire": {"read_surface_version": "1.0", "lease_version": "1.1"},
     "mode": "admission",
     "report_only": False,
 }

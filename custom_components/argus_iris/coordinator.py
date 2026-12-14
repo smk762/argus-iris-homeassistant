@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -36,9 +37,11 @@ class IrisCoordinator(DataUpdateCoordinator[Snapshot]):
         self.client = client
         self._entry = entry
         self._polling = False
-        # Stream events that arrived while a poll was in flight. The poll's
-        # snapshot replaces the one they were applied to, so they are applied again.
-        self._during_poll: list[tuple[str, dict[str, Any]]] = []
+        # What the stream did while a poll was in flight. The poll's snapshot
+        # replaces the one it was done to, so it is done again.
+        self._during_poll: list[Callable[[Snapshot], object]] = []
+        # Names the stream has replayed since it opened; None once ``ready`` has ended the replay.
+        self._replayed: tuple[set[str], set[str]] | None = None
 
     def start_stream(self) -> None:
         """Begin the event stream. Call after the first poll has filled ``data``.
@@ -70,32 +73,47 @@ class IrisCoordinator(DataUpdateCoordinator[Snapshot]):
             raise UpdateFailed(str(err)) from err
         finally:
             self._polling = False
-        for kind, payload in self._during_poll:
-            snapshot.apply_event(kind, payload)
+        for change in self._during_poll:
+            change(snapshot)
         self._during_poll = []
         return snapshot
 
     async def apply_event(self, kind: str, payload: dict[str, Any]) -> None:
         """Fold one stream event into the current snapshot and tell entities."""
+        change: Callable[[Snapshot], object]
+        if kind == "ready":
+            if self._replayed is None:
+                return
+            nodes, leases = self._replayed
+            self._replayed = None
+
+            def change(snapshot: Snapshot) -> bool:
+                snapshot.apply_ready(payload, nodes, leases)
+                return True
+        else:
+            if self._replayed is not None:
+                key = {"node": ("name", 0), "lease": ("lease_id", 1)}.get(kind)
+                if key and isinstance(payload.get(key[0]), str):
+                    self._replayed[key[1]].add(payload[key[0]])
+
+            def change(snapshot: Snapshot) -> bool:
+                return snapshot.apply_event(kind, payload)
+
         if self._polling:
-            self._during_poll.append((kind, payload))
+            self._during_poll.append(change)
         current = self.data
-        if current is None or not current.apply_event(kind, payload):
+        if current is None or not change(current):
             return
         self.async_set_updated_data(current)
 
     async def _stream_loop(self) -> None:
         delay = _SSE_BACKOFF_START
-        dropped = False
 
         async def opened() -> None:
-            # A new stream replays nodes and active leases, and cannot say what
-            # ended while it was down. The poll can.
-            nonlocal delay, dropped
+            # The broker now replays its nodes and active leases, then says ``ready``.
+            nonlocal delay
             delay = _SSE_BACKOFF_START
-            if dropped:
-                dropped = False
-                await self.async_request_refresh()
+            self._replayed = (set(), set())
 
         while True:
             try:
@@ -105,7 +123,7 @@ class IrisCoordinator(DataUpdateCoordinator[Snapshot]):
                 raise
             except Exception:
                 _LOGGER.debug("event stream dropped; polling until it returns", exc_info=True)
-            dropped = True
+            self._replayed = None
             await self.async_request_refresh()
             await asyncio.sleep(delay)
             delay = min(delay * 2, _SSE_BACKOFF_MAX)
