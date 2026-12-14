@@ -1,0 +1,334 @@
+"""HTTP client for the argus-iris broker read surface.
+
+Read surface version 1, which this integration will set up against:
+
+``GET /health``
+    ``service`` is ``argus-iris``. ``version`` is the broker version, shown in
+    the config flow. ``wire.read_surface_version`` is ``"1"``. ``mode`` is
+    ``observe-only`` or ``admission``. ``report_only`` is a bool.
+
+``GET /nodes``
+    A list of node objects. Each has ``name``, ``reachable``, optional ``gpu``
+    (``used_mb``, ``free_mb``, ``total_mb``, ``util_pct``, ``name``), optional
+    ``host`` (``available_mb``), ``services`` (``id``, ``up``, ``queue_running``)
+    and ``residents`` (``service``, ``vram_mb``, ``idle_s``, ``busy``,
+    ``policy.pinned``).
+
+``GET /leases``
+    Active lease records. ``lease_id`` and ``state`` (``queued`` or ``granted``)
+    are the fields the broker entities use. Any other state is not active.
+
+``GET /events``
+    Server-sent events. ``event: node`` carries one node object, ``event: lease``
+    carries one lease record, and ``: keepalive`` is a comment. A lease whose
+    state is no longer queued or granted has ended.
+
+``GET /directory/argus-iris-ha-probe`` with the caller token
+    Not part of the read surface. It only checks the token: the peer name is one
+    no broker has, so a good token is a 404 and a bad token is a 401.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+import aiohttp
+
+from .const import (
+    ACTIVE_LEASE_STATES,
+    HEALTH_MODE_TO_ADMISSION,
+    KNOWN_READ_SURFACE_VERSIONS,
+    READ_SURFACE_WIRE_KEY,
+    TOKEN_PROBE_PEER,
+)
+
+_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=10)
+# The broker sends a comment every 15s. Drop the stream if nothing arrives.
+_STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=45)
+
+
+class IrisError(Exception):
+    """The broker could not be used."""
+
+
+class IrisConnectionError(IrisError):
+    """The broker did not answer."""
+
+
+class IrisNotIrisError(IrisError):
+    """The address answered, and it is not argus-iris."""
+
+    def __init__(self, service: str | None) -> None:
+        self.service = service
+        super().__init__(service or "")
+
+
+class IrisUnknownSurfaceError(IrisError):
+    """The broker's read-surface version is missing or not one we speak."""
+
+    def __init__(self, version: str | None) -> None:
+        self.version = version
+        super().__init__(version or "missing")
+
+
+class IrisAuthError(IrisError):
+    """The caller token was rejected."""
+
+
+class IrisTokenUnsetError(IrisError):
+    """The broker has no caller token, so it cannot accept one."""
+
+
+def normalize_broker_url(value: str) -> str:
+    """Return the broker origin, accepting a pasted ``/ui/`` and nothing else."""
+    raw = value.strip()
+    parts = urlsplit(raw)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+        raise ValueError
+    if parts.query or parts.fragment:
+        raise ValueError
+    path = parts.path.rstrip("/")
+    if path not in {"", "/ui"}:
+        raise ValueError
+    return urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+
+
+def read_surface_version(health: Mapping[str, Any]) -> str | None:
+    """The advertised read-surface version, or None when the broker has none."""
+    wire = health.get("wire")
+    if not isinstance(wire, dict):
+        return None
+    version = wire.get(READ_SURFACE_WIRE_KEY)
+    if not isinstance(version, str) or not version:
+        return None
+    return version
+
+
+@dataclass
+class Snapshot:
+    """One consistent read of the broker."""
+
+    broker_version: str
+    admission: str | None
+    report_only: bool
+    nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
+    leases: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @property
+    def queued_leases(self) -> int:
+        return sum(1 for rec in self.leases.values() if rec.get("state") == "queued")
+
+    @property
+    def granted_leases(self) -> int:
+        return sum(1 for rec in self.leases.values() if rec.get("state") == "granted")
+
+    def apply_event(self, kind: str, payload: Mapping[str, Any]) -> bool:
+        """Fold one SSE event into this snapshot. Return whether it changed state."""
+        if kind == "node":
+            name = payload.get("name")
+            if not isinstance(name, str) or not name:
+                return False
+            self.nodes[name] = dict(payload)
+            return True
+        if kind == "lease":
+            lease_id = payload.get("lease_id")
+            if not isinstance(lease_id, str) or not lease_id:
+                return False
+            if payload.get("state") in ACTIVE_LEASE_STATES:
+                self.leases[lease_id] = dict(payload)
+            else:
+                self.leases.pop(lease_id, None)
+            return True
+        return False
+
+
+def snapshot_from(health: Mapping[str, Any], nodes: Any, leases: Any) -> Snapshot:
+    """Build a snapshot from the three polled routes."""
+    node_map: dict[str, dict[str, Any]] = {}
+    if isinstance(nodes, list):
+        for node in nodes:
+            if isinstance(node, dict) and isinstance(node.get("name"), str):
+                node_map[node["name"]] = node
+    lease_map: dict[str, dict[str, Any]] = {}
+    if isinstance(leases, list):
+        for rec in leases:
+            if (
+                isinstance(rec, dict)
+                and isinstance(rec.get("lease_id"), str)
+                and rec.get("state") in ACTIVE_LEASE_STATES
+            ):
+                lease_map[rec["lease_id"]] = rec
+    version = health.get("version")
+    return Snapshot(
+        broker_version=version if isinstance(version, str) else "",
+        admission=HEALTH_MODE_TO_ADMISSION.get(health.get("mode")),
+        report_only=bool(health.get("report_only")),
+        nodes=node_map,
+        leases=lease_map,
+    )
+
+
+def service_facts(node: Mapping[str, Any], service_id: str) -> dict[str, Any] | None:
+    """Up, VRAM held, idle, busy and pinned for one service on one node.
+
+    VRAM held is the sum of that service's residents. Idle is the smallest
+    ``idle_s`` among them (the one used most recently). Busy is a resident
+    reporting work, or a service queue that is running. Pinned is any resident
+    whose policy says so.
+    """
+    services = node.get("services")
+    if not isinstance(services, list):
+        return None
+    service = next((item for item in services if isinstance(item, dict) and item.get("id") == service_id), None)
+    if service is None:
+        return None
+    residents = node.get("residents")
+    held = (
+        [item for item in residents if isinstance(item, dict) and item.get("service") == service_id]
+        if isinstance(residents, list)
+        else []
+    )
+    idles = [item["idle_s"] for item in held if isinstance(item.get("idle_s"), (int, float))]
+    running = service.get("queue_running")
+    return {
+        "up": bool(service.get("up")),
+        "vram_mb": sum(int(item.get("vram_mb") or 0) for item in held),
+        "idle_s": min(idles) if idles else None,
+        "busy": any(item.get("busy") for item in held) or (isinstance(running, int) and running > 0),
+        "pinned": any(isinstance(item.get("policy"), dict) and item["policy"].get("pinned") for item in held),
+    }
+
+
+def service_ids(node: Mapping[str, Any]) -> list[str]:
+    services = node.get("services")
+    if not isinstance(services, list):
+        return []
+    return [item["id"] for item in services if isinstance(item, dict) and isinstance(item.get("id"), str)]
+
+
+async def read_sse(chunks: AsyncIterator[bytes]) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    """Parse an SSE byte stream into ``(event name, JSON object)`` pairs.
+
+    Comments (a line starting with ``:``) are the broker's keepalive and are
+    discarded. A data payload that is not a JSON object is discarded too.
+    """
+    event_name = "message"
+    data: list[str] = []
+    async for raw in chunks:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        if line == "":
+            if data:
+                payload = _json_object("\n".join(data))
+                if payload is not None:
+                    yield event_name, payload
+            event_name = "message"
+            data = []
+            continue
+        if line.startswith(":"):
+            continue
+        field, _, value = line.partition(":")
+        if value.startswith(" "):
+            value = value[1:]
+        if field == "event":
+            event_name = value
+        elif field == "data":
+            data.append(value)
+
+
+def _json_object(raw: str) -> dict[str, Any] | None:
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(parsed, dict):
+        return parsed
+    return None
+
+
+class IrisClient:
+    """The broker routes this integration reads. The token is sent only to the probe."""
+
+    def __init__(self, session: aiohttp.ClientSession, url: str, token: str | None = None) -> None:
+        self._session = session
+        self.url = url
+        self._token = token
+
+    def _url(self, path: str) -> str:
+        return f"{self.url}{path}"
+
+    async def poll(self) -> Snapshot:
+        """Read health, nodes and leases, and check the caller token when one is stored.
+
+        Health is checked first, so a wrong host is reported as "not iris" or an
+        unknown read surface rather than as a rejected token.
+        """
+        health = await self._get_json("/health")
+        self._check_health(health)
+        nodes, leases = await asyncio.gather(self._get_json("/nodes"), self._get_json("/leases"))
+        if self._token:
+            await self.check_token()
+        return snapshot_from(health, nodes, leases)
+
+    async def events(self) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        try:
+            async with self._session.get(
+                self._url("/events"),
+                timeout=_STREAM_TIMEOUT,
+                headers={"Accept": "text/event-stream"},
+            ) as resp:
+                if resp.status != 200:
+                    raise IrisConnectionError(f"/events returned {resp.status}")
+                async for kind, payload in read_sse(resp.content):
+                    yield kind, payload
+        except aiohttp.ClientError as err:
+            raise IrisConnectionError("event stream failed") from err
+
+    async def check_token(self) -> None:
+        """Raise when the stored caller token is rejected or the broker has none."""
+        if not self._token:
+            return
+        url = self._url(f"/directory/{TOKEN_PROBE_PEER}")
+        try:
+            async with self._session.get(
+                url,
+                headers={"Authorization": f"Bearer {self._token}"},
+                timeout=_REQUEST_TIMEOUT,
+            ) as resp:
+                if resp.status == 401:
+                    raise IrisAuthError
+                if resp.status == 403:
+                    raise IrisTokenUnsetError
+                if resp.status not in {200, 404}:
+                    raise IrisConnectionError(f"token check returned {resp.status}")
+                await resp.read()
+        except aiohttp.ClientError as err:
+            raise IrisConnectionError("token check failed") from err
+
+    async def _get_json(self, path: str) -> Any:
+        try:
+            async with self._session.get(self._url(path), timeout=_REQUEST_TIMEOUT) as resp:
+                if resp.status != 200:
+                    raise IrisConnectionError(f"{path} returned {resp.status}")
+                try:
+                    return await resp.json(content_type=None)
+                except (json.JSONDecodeError, aiohttp.ContentTypeError) as err:
+                    raise IrisConnectionError(f"{path} was not JSON") from err
+        except aiohttp.ClientError as err:
+            raise IrisConnectionError(f"{path} failed") from err
+
+    @staticmethod
+    def _check_health(health: Any) -> None:
+        if not isinstance(health, dict):
+            raise IrisConnectionError("/health was not an object")
+        if health.get("service") != "argus-iris":
+            service = health.get("service")
+            raise IrisNotIrisError(service if isinstance(service, str) else None)
+        version = read_surface_version(health)
+        if version not in KNOWN_READ_SURFACE_VERSIONS:
+            raise IrisUnknownSurfaceError(version)
+

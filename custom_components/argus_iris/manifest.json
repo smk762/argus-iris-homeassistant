@@ -1,0 +1,12 @@
+{
+  "domain": "argus_iris",
+  "name": "Argus Iris",
+  "codeowners": ["@smk762"],
+  "config_flow": true,
+  "documentation": "https://github.com/smk762/argus-iris-homeassistant",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/smk762/argus-iris-homeassistant/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

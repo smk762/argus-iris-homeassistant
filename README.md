@@ -1,0 +1,39 @@
+# Argus Iris for Home Assistant
+
+A [Home Assistant](https://www.home-assistant.io/) integration for [argus-iris](https://github.com/smk762/argus-iris), the VRAM-aware GPU lease broker. It reads a broker on the LAN and exposes each GPU, the services holding VRAM on it, and the broker's queue.
+
+The broker add-on (running the broker on Home Assistant OS) is a later issue. This repository is the integration.
+
+## What it shows
+
+One device per GPU node:
+
+- VRAM used, free and total (MiB)
+- Utilisation
+- Host RAM available
+- Whether the agent is reachable
+
+Per service on that node: up, VRAM held, idle time, busy, pinned.
+
+On the broker: queued leases, granted leases, admission mode (observe or enforce), and whether it is report-only.
+
+State comes from the broker's `/events` stream. A poll once a minute covers a dropped stream, and refreshes admission mode and the report-only flag, which the stream does not carry.
+
+The caller token is optional. Without one the integration is read-only. With one, a rejected token starts a reauthentication. Warm, evict and lease actions are not in this version.
+
+## Read surface
+
+Setup refuses a broker that does not advertise read surface **1** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [argus-iris#155](https://github.com/smk762/argus-iris/issues/155). The routes and fields version 1 covers are listed at the top of `custom_components/argus_iris/api.py`.
+
+A broker with no such field, or any version other than `1`, is rejected with a config-flow error. The broker running today (before #155) does not advertise it, so this integration will not set up against it until that field is published.
+
+## Develop
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements_test.txt
+.venv/bin/ruff check .
+.venv/bin/pytest
+```
+
+Tests run against Home Assistant 2026.10.4 via `pytest-homeassistant-custom-component` 0.13.375, on Python 3.14.

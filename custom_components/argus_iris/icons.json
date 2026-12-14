@@ -1,0 +1,17 @@
+{
+  "entity": {
+    "sensor": {
+      "vram_used": { "default": "mdi:memory" },
+      "vram_free": { "default": "mdi:memory" },
+      "vram_total": { "default": "mdi:memory" },
+      "utilisation": { "default": "mdi:gauge" },
+      "host_ram_available": { "default": "mdi:memory" },
+      "queued_leases": { "default": "mdi:playlist-play" },
+      "granted_leases": { "default": "mdi:check" },
+      "admission_mode": { "default": "mdi:tune-variant" }
+    },
+    "binary_sensor": {
+      "report_only": { "default": "mdi:eye-outline" }
+    }
+  }
+}
