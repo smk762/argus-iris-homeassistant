@@ -1,0 +1,76 @@
+name: Add-on
+
+# Builds the broker add-on for each architecture Home Assistant OS runs it on and checks it through its ingress
+# port. arm64 is the Raspberry Pi (3, 4 and 5 on 64-bit Home Assistant OS) and runs here under emulation.
+
+on:
+  push:
+    branches: [main]
+    paths: ["argus_iris_broker/**", "scripts/addon-smoke.sh", ".github/workflows/addon.yml"]
+  pull_request:
+    paths: ["argus_iris_broker/**", "scripts/addon-smoke.sh", ".github/workflows/addon.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: addon-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: matrix.arch != 'amd64'
+        with:
+          platforms: ${{ matrix.arch }}
+      - name: Find the base image
+        id: base
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image=$(awk '$1 == "amd64:" {print $2}' argus_iris_broker/build.yaml)
+          echo "pinned=$image" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$image" 2>/dev/null | awk '/Platform:/ {print $2}' | grep -Eq "^linux/$ARCH(/|$)"; then
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+          else
+            # Not released for this architecture yet: the add-on cannot be installed there. Test against the
+            # broker's dev branch so the add-on itself is still known to work.
+            echo "::warning::$image is not published for linux/$ARCH. Testing against argus-iris dev instead."
+            echo "image=" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.base.outputs.image == ''
+        with:
+          repository: smk762/argus-iris
+          ref: dev
+          path: broker-src
+          fetch-depth: 0 # the broker's version comes from its git history
+          persist-credentials: false
+      - name: Build the broker from dev
+        if: steps.base.outputs.image == ''
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: docker buildx build --platform "linux/$ARCH" --load -t local/argus-iris:dev broker-src
+      - name: Build the add-on
+        env:
+          ARCH: ${{ matrix.arch }}
+          BASE: ${{ steps.base.outputs.image || 'local/argus-iris:dev' }}
+        run: |
+          docker buildx build --platform "linux/$ARCH" --load --build-arg "BUILD_FROM=$BASE" \
+            -t local/iris-addon:test argus_iris_broker
+      - name: Check it through the ingress port
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: scripts/addon-smoke.sh local/iris-addon:test "linux/$ARCH"

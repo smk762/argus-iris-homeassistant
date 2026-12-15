@@ -40,7 +40,7 @@
     "abort": {
       "already_configured": "This broker is already set up.",
       "reauth_successful": "The caller token setting was updated.",
-      "cannot_connect": "The broker the add-on announced did not answer as an argus-iris broker this integration understands."
+      "cannot_connect": "The broker that was found did not answer as an argus-iris broker this integration understands."
     },
     "flow_title": "{name}"
   },

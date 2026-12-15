@@ -113,6 +113,8 @@ async def main() -> int:
         # Lets the dashboard's writes through under whatever host name Home Assistant is opened with, and tells the
         # dashboard not to ask for a token. It grants nothing: the proxy below adds the tokens.
         "IRIS_INGRESS": "1",
+        # Still /root after dropping privileges, where the broker would look for a settings file it cannot read.
+        "HOME": str(DATA),
     }
     env.pop("SUPERVISOR_TOKEN", None)  # the broker has no use for it
     if isinstance(options.get("agent_token"), str) and options["agent_token"].strip():
