@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import (
     IrisAuthError,
@@ -102,6 +103,27 @@ class ArgusIrisConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="hassio_confirm",
             description_placeholders={"addon": self._addon, "version": self._broker_version},
         )
+
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
+        """A broker advertised itself on the network. Offer it; the user confirms before anything is set up."""
+        address = discovery_info.ip_address
+        host = f"[{address}]" if address.version == 6 else str(address)
+        try:
+            url = normalize_broker_url(f"http://{host}:{discovery_info.port}")
+        except ValueError:
+            return self.async_abort(reason="cannot_connect")
+        # A broker set up by hand is stored under the name the user typed, which may be this one's host name.
+        names = {host.lower(), discovery_info.hostname.rstrip(".").lower()}
+        for entry in self._async_current_entries():
+            parts = urlsplit(entry.data.get(CONF_URL, ""))
+            if (parts.hostname or "").lower() in {name.strip("[]") for name in names} and parts.port == discovery_info.port:
+                return self.async_abort(reason="already_configured")
+        await self.async_set_unique_id(url)
+        self._abort_if_unique_id_configured()
+        if await self._check(url, None):
+            return self.async_abort(reason="cannot_connect")
+        self.context["title_placeholders"] = {"name": _title(url)}
+        return await self.async_step_confirm()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start a new token prompt. The stored token was rejected, or the broker has none."""

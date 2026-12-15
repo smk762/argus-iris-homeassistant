@@ -21,6 +21,11 @@ The integration installs through [HACS](https://hacs.xyz/) as a custom repositor
 
 A caller token is optional. `argus-iris token` prints it where the broker runs. Without one the integration only reads.
 
+Home Assistant also offers the integration by itself in two cases, and sets nothing up until you confirm:
+
+- the [broker add-on](#broker-add-on) is running, which fills in the address and the caller token;
+- a broker on the network advertises `_argus-iris._tcp` over zeroconf, which fills in the address only. No released broker advertises itself yet ([argus-iris#157](https://github.com/smk762/argus-iris/issues/157)).
+
 ## What it shows
 
 One device per GPU node:
@@ -133,7 +138,9 @@ The add-on runs the broker and its dashboard on the Home Assistant machine. The 
 
 Add the repository with the button, or under **Settings → Add-ons → Add-on store → Repositories**, then install **Argus Iris broker**. Its dashboard appears in the sidebar for administrators, and Home Assistant offers the integration with the broker's address and token filled in. [argus_iris_broker/DOCS.md](argus_iris_broker/DOCS.md) has the options, the port and how the panel is protected.
 
-The add-on builds on the first broker release that has the read surface and ingress support. Until that release exists it cannot be installed.
+It runs on amd64 and on aarch64, which is every Raspberry Pi that runs 64-bit Home Assistant OS (3, 4 and 5). 32-bit ARM is not supported.
+
+The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, at the first release that has the read surface, ingress support and an arm64 build. The images published so far (up to 0.3.0) are amd64 only and have neither, so until that release exists the add-on cannot be installed. The **Add-on** workflow builds and checks the add-on on both architectures, against the broker's `dev` branch while the release is missing, and warns when the pinned image is not published for one of them.
 
 ## Read surface
 

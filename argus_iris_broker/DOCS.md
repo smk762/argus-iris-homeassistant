@@ -2,6 +2,10 @@
 
 This add-on runs the argus-iris broker and its dashboard on the Home Assistant machine. The broker needs no GPU: it reads an agent on each GPU machine over the LAN. The agent is not an add-on. Install it on each GPU machine as the [argus-iris documentation](https://github.com/smk762/argus-iris#readme) describes.
 
+## Where it runs
+
+amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant OS. 32-bit ARM is not supported.
+
 ## Setting up
 
 1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
