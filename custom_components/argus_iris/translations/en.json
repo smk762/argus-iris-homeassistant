@@ -23,6 +23,10 @@
         "data": {
           "token": "Caller token"
         }
+      },
+      "hassio_confirm": {
+        "title": "Argus Iris broker add-on",
+        "description": "Set up the broker the {addon} add-on runs (argus-iris {version})? Its caller token is filled in, so warm and evict will work."
       }
     },
     "error": {
@@ -35,8 +39,10 @@
     },
     "abort": {
       "already_configured": "This broker is already set up.",
-      "reauth_successful": "The caller token setting was updated."
-    }
+      "reauth_successful": "The caller token setting was updated.",
+      "cannot_connect": "The broker the add-on announced did not answer as an argus-iris broker this integration understands."
+    },
+    "flow_title": "{name}"
   },
   "entity": {
     "sensor": {

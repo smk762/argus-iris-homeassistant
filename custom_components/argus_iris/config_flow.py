@@ -11,6 +11,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
 from .api import (
     IrisAuthError,
@@ -38,6 +39,7 @@ class ArgusIrisConfigFlow(ConfigFlow, domain=DOMAIN):
         self._url: str | None = None
         self._token: str | None = None
         self._broker_version = ""
+        self._addon = ""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Collect the broker URL and, when the user wants actions later, the caller token."""
@@ -70,6 +72,35 @@ class ArgusIrisConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="confirm",
             data_schema=vol.Schema({}),
             description_placeholders={"version": self._broker_version, "url": self._url or ""},
+        )
+
+    async def async_step_hassio(self, discovery_info: HassioServiceInfo) -> ConfigFlowResult:
+        """The broker add-on announced itself. Offer it; never set it up unasked."""
+        config = discovery_info.config
+        token = config.get("token")
+        try:
+            url = normalize_broker_url(f"http://{config['host']}:{config['port']}")
+        except (KeyError, ValueError):
+            return self.async_abort(reason="cannot_connect")
+        await self.async_set_unique_id(url)
+        # Already set up: take the add-on's token if it made a new one.
+        self._abort_if_unique_id_configured(updates={CONF_TOKEN: token} if isinstance(token, str) and token else None)
+        if await self._check(url, token):
+            return self.async_abort(reason="cannot_connect")
+        self._addon = discovery_info.name
+        self.context["title_placeholders"] = {"name": discovery_info.name}
+        return await self.async_step_hassio_confirm()
+
+    async def async_step_hassio_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask before setting up the add-on's broker."""
+        if user_input is not None and self._url is not None:
+            data = {CONF_URL: self._url}
+            if self._token:
+                data[CONF_TOKEN] = self._token
+            return self.async_create_entry(title=self._addon or _title(self._url), data=data)
+        return self.async_show_form(
+            step_id="hassio_confirm",
+            description_placeholders={"addon": self._addon, "version": self._broker_version},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
