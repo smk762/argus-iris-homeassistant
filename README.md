@@ -24,7 +24,7 @@ A caller token is optional. `argus-iris token` prints it where the broker runs. 
 Home Assistant also offers the integration by itself in two cases, and sets nothing up until you confirm:
 
 - the [broker add-on](#broker-add-on) is running, which fills in the address and the caller token;
-- a broker on the network advertises `_argus-iris._tcp` over zeroconf, which fills in the address only. No released broker advertises itself yet ([argus-iris#157](https://github.com/smk762/argus-iris/issues/157)).
+- a broker on the network advertises `_argus-iris._tcp` over zeroconf, which fills in the address only. The broker does this from 0.4.0 when it is started with `IRIS_ZEROCONF=1` on an address the LAN can reach.
 
 ## What it shows
 
@@ -140,13 +140,13 @@ Add the repository with the button, or under **Settings → Add-ons → Add-on s
 
 It runs on amd64 and on aarch64, which is every Raspberry Pi that runs 64-bit Home Assistant OS (3, 4 and 5). 32-bit ARM is not supported.
 
-The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, at the first release that has the read surface, ingress support and an arm64 build. The images published so far (up to 0.3.0) are amd64 only and have neither, so until that release exists the add-on cannot be installed. The **Add-on** workflow builds and checks the add-on on both architectures, against the broker's `dev` branch while the release is missing, and warns when the pinned image is not published for one of them.
+The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, release 0.4.0: the first with the read surface, ingress support and an arm64 build. The **Add-on** workflow builds and checks the add-on on both architectures, against that image, or against the broker's `dev` branch, with a warning, when the pinned image is not published for one of them.
 
 ## Read surface
 
 Setup refuses a broker that does not advertise read surface **1.x** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [argus-iris#155](https://github.com/smk762/argus-iris/issues/155): a minor version only adds, so any `1.<minor>` is accepted, and unknown fields, lease states and event kinds are ignored. The routes and fields the integration reads are listed at the top of `custom_components/argus_iris/api.py`.
 
-A broker with no such field (0.3.0 and earlier), or with another major version, is rejected with a config-flow error. No released broker advertises it yet, so this integration will not set up until one with #155 ships.
+A broker with no such field (0.3.0 and earlier), or with another major version, is rejected with a config-flow error. The broker needs to be 0.4.0 or later.
 
 A caller token is checked with `GET /auth/caller`, which is part of the same surface and changes nothing on the broker.
 
