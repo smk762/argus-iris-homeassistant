@@ -9,7 +9,7 @@ amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant O
 ## Setting up
 
 1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
-2. In the dashboard's **Manage** tab, add each GPU machine by its agent address (`http://<gpu-machine>:9110`), then its services.
+2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. The GPU appears by itself within a minute. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
 3. Home Assistant offers the **Argus Iris** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
 
 ## Options
@@ -17,7 +17,7 @@ amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant O
 | Option | What it does |
 |---|---|
 | **Admission mode** | `observe` (the default) grants every lease at once and records whether it would have fit. `enforce` queues what does not fit and evicts idle models to make room. Run `observe` first. |
-| **Agent token** | The `IRIS_AGENT_TOKEN` your agents run with. The broker needs it to start and stop containers through an agent, and to accept an agent that announces itself. |
+| **Agent token** | The `IRIS_AGENT_TOKEN` your agents run with. The broker needs it to start and stop containers through an agent, and to accept an agent that announces itself. Leave it empty for a new setup: the broker makes one when you ask for the command on the **Connect** tab. |
 
 Nodes and services are not options. They are added in the dashboard and kept in the add-on's data, which is part of its backup.
 
@@ -27,7 +27,7 @@ Port 8120, the broker's API, is closed by default. The dashboard and the integra
 
 Open it under **Network** when something on the LAN has to reach the broker:
 
-- an agent started with `IRIS_BROKER_URL`, which announces itself to the broker instead of being added in the dashboard (this also needs the agent token above);
+- an agent started with `IRIS_BROKER_URL`, which announces itself to the broker instead of being added in the dashboard (the command on the dashboard's **Connect** tab does this);
 - a caller that takes leases.
 
 Reading needs no token. Every write on that port still needs one.
