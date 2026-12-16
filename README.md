@@ -58,6 +58,41 @@ Each service also gets two buttons on its GPU's device: **warm**, and **unload**
 
 When the broker refuses, the error is its reason, for example "The broker refused: this broker is report-only (IRIS_REPORT_ONLY): it never acts" or "The broker refused: comfyui is busy (1): nothing was done; retry after the work finishes".
 
+## Holding VRAM from an automation
+
+A lease reserves VRAM with the broker for something Home Assistant starts and the broker cannot see, such as a script on the GPU machine. Both actions need a caller token.
+
+| Action | Fields | What it does |
+|---|---|---|
+| `argus_iris.acquire_lease` | `vram_mb`, and optionally `service`, `node`, `priority`, `name`, `max_hold`, `wait` | Asks for `vram_mb` MiB. Returns `lease_id`, `state`, `node`, `device`, `base_url`, `position` and `reason`. |
+| `argus_iris.release_lease` | `lease_id` | Gives the lease back, or gives up one that is still queued. |
+
+- **A busy GPU is not an error.** The answer's `state` is `granted`, `queued` or `refused`, and `reason` says why. A queued lease keeps its place after the action returns; `argus_iris_lease_granted` fires when its turn comes. `wait` (up to 5 minutes) holds the answer until then.
+- **Home Assistant keeps the lease alive.** It sends the broker's heartbeats for as long as it runs. If Home Assistant crashes, the broker takes the lease back within a minute.
+- **Every lease has a longest hold.** `max_hold` (default 10 minutes, at most 24 hours) counts from the grant. A lease still held then is released and `argus_iris_lease_ended` fires. A heartbeat only shows that Home Assistant is running, not that the work is, so a lease an automation forgets must not hold the GPU for ever.
+- **Nothing survives a restart.** Stopping or restarting Home Assistant, or reloading the integration, releases every lease it holds. The script that took the lease does not survive a restart either.
+- **`service`** names what the memory is for: a service id (`comfyui`) or `ollama:<model>`. `base_url` in the answer is then the service to call. Left empty, the lease is for a process outside the broker's services.
+
+```yaml
+script:
+  night_render:
+    sequence:
+      - action: argus_iris.acquire_lease
+        data:
+          vram_mb: 12000
+          name: Night render
+          priority: batch
+          max_hold: "02:00:00"
+          wait: "00:05:00"
+        response_variable: lease
+      - if: "{{ lease.state == 'granted' }}"
+        then:
+          - action: shell_command.start_render
+          - action: argus_iris.release_lease
+            data:
+              lease_id: "{{ lease.lease_id }}"
+```
+
 ## Events
 
 The integration fires these on the Home Assistant event bus. The broker has no such events: each is the difference between one stream update and the last, so nothing fires for changes made while the stream was down.
@@ -68,6 +103,8 @@ The integration fires these on the Home Assistant event bus. The broker has no s
 | `argus_iris_lease_granted` | A lease is granted, at once or after waiting. | The same. |
 | `argus_iris_resident_gone` | A resident no longer holds VRAM. | `node`, `resident`, `service`, `model`, `vram_mb` |
 | `argus_iris_agent_unreachable` | A node's agent stops answering. | `node`, `error` |
+| `argus_iris_lease_ended` | A lease taken with `acquire_lease` ended without `release_lease`: it reached `max_hold`, or the broker expired or refused it. | `lease_id`, `name`, `state`, `reason` |
+| `argus_iris_lease_yield_requested` | The broker asks a lease taken with `acquire_lease` to finish, because it shows no GPU activity and other work is waiting. The lease is kept; releasing it is up to the automation. | `lease_id`, `name`, `reason` |
 
 `argus_iris_resident_gone` fires whatever the cause: an evict, idle-kill, the service unloading its own model, or its container stopping. The broker's stream does not say which. Every event also carries `config_entry_id`.
 

@@ -128,6 +128,58 @@
           "description": "Which broker. Only needed when more than one is set up."
         }
       }
+    },
+    "acquire_lease": {
+      "name": "Take a lease",
+      "description": "Asks the broker for VRAM and holds it until it is released. The answer says whether the lease was granted or is queued behind other work; a busy GPU is not an error. Home Assistant keeps the lease alive, and releases it when it stops. Needs a caller token.",
+      "fields": {
+        "vram_mb": {
+          "name": "VRAM",
+          "description": "How much to hold, in MiB."
+        },
+        "service": {
+          "name": "Service",
+          "description": "The service the memory is for (comfyui, or ollama:llama3:8b for an Ollama model). Leave empty to hold memory for something outside the broker's services."
+        },
+        "node": {
+          "name": "Node",
+          "description": "Only this GPU machine. Leave empty to let the broker choose."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "Where it stands in the queue. Left empty, the broker uses interactive."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Shown on the broker's dashboard and in this integration's events."
+        },
+        "max_hold": {
+          "name": "Longest hold",
+          "description": "The lease is released by itself once it has been held this long, in case the automation never releases it."
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "How long to wait for a queued lease to be granted before answering. A lease still queued then keeps its place."
+        },
+        "config_entry_id": {
+          "name": "Broker",
+          "description": "Which broker. Only needed when more than one is set up."
+        }
+      }
+    },
+    "release_lease": {
+      "name": "Release a lease",
+      "description": "Gives a lease back, or gives up one that is still queued. Needs a caller token.",
+      "fields": {
+        "lease_id": {
+          "name": "Lease",
+          "description": "The lease_id that taking the lease answered with."
+        },
+        "config_entry_id": {
+          "name": "Broker",
+          "description": "Which broker. Only needed when more than one is set up."
+        }
+      }
     }
   },
   "selector": {
@@ -137,11 +189,19 @@
         "evict": "Move to the CPU",
         "unload": "Unload"
       }
+    },
+    "lease_priority": {
+      "options": {
+        "realtime": "Realtime",
+        "interactive": "Interactive",
+        "batch": "Batch",
+        "background": "Background"
+      }
     }
   },
   "exceptions": {
     "no_token": {
-      "message": "This broker was set up without a caller token, so it is read-only. Reconfigure it with a token to warm or evict."
+      "message": "This broker was set up without a caller token, so it is read-only. Reconfigure it with a token to warm, evict or take a lease."
     },
     "token_rejected": {
       "message": "The broker rejected the caller token. Enter a new one in the reauthentication prompt."
