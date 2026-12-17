@@ -2,6 +2,8 @@
 
 This add-on runs the argus-iris broker and its dashboard on the Home Assistant machine. The broker needs no GPU: it reads an agent on each GPU machine over the LAN. The agent is not an add-on. Install it on each GPU machine as the [argus-iris documentation](https://github.com/smk762/argus-iris#readme) describes.
 
+**Already running a broker?** Leave this add-on out and give the integration that broker's URL. Two brokers over the same agents each grant leases against the same VRAM.
+
 ## Where it runs
 
 amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant OS. 32-bit ARM is not supported.
@@ -31,6 +33,8 @@ Open it under **Network** when something on the LAN has to reach the broker:
 - a caller that takes leases.
 
 Reading needs no token. Every write on that port still needs one.
+
+When Home Assistant is on its own VLAN, the broker here also has to reach port 9110 on every GPU machine, and announcing agents need a rule back to port 8120 on Home Assistant. A firewall that blocks the IoT network from starting connections into the rest of the LAN blocks the first of these: there, a broker on the GPU side, with one rule from Home Assistant to it, is simpler.
 
 ## Tokens
 
