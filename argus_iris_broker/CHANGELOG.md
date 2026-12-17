@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Broker 0.5.0. A GPU machine that announces itself must now be approved once, on the dashboard's **Services** tab, before the broker starts or stops containers on it.
+- **Forget** on a node works from the sidebar again: the broker now wants the operator token for it, and the add-on sends it.
+
 ## 0.1.0
 
 - First version: the broker on port 8120, its dashboard in the sidebar through ingress, and Supervisor discovery for the Argus Iris integration.

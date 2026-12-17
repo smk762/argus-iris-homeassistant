@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "argus_iris_broker" / "rootfs" / "opt" / "iris-addon"))
-from ingress_proxy import IngressProxy, is_operator_path  # noqa: E402
+from ingress_proxy import IngressProxy, is_operator_path, needs_operator  # noqa: E402
 
 INGRESS = "172.30.32.2"
 
@@ -115,3 +115,13 @@ def test_the_entrypoint_writes_the_config_from_the_options(tmp_path: Path, monke
     text = run.write_config(run.read_options()).read_text()
     assert f"admission: {option if option in ('enforce', 'observe') else 'observe'}\n" in text
     assert "nodes: {}\n" in text
+
+
+def test_forgetting_a_node_is_an_operators_step() -> None:
+    assert needs_operator("DELETE", b"/nodes/gpu0")
+    assert needs_operator("DELETE", b"/nodes/gpu0?x=1")
+    assert needs_operator("POST", b"/operator/nodes/gpu0/approve")
+    assert not needs_operator("GET", b"/nodes/gpu0")
+    assert not needs_operator("GET", b"/nodes")
+    assert not needs_operator("DELETE", b"/nodes/")
+    assert not needs_operator("POST", b"/leases")

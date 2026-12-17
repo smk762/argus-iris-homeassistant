@@ -1,5 +1,5 @@
 name: Argus Iris broker
-version: "0.1.0"
+version: "0.2.0"
 slug: argus_iris_broker
 description: The argus-iris GPU lease broker and its dashboard. Needs no GPU; agents stay on the GPU machines.
 url: https://github.com/smk762/argus-iris-homeassistant/tree/main/argus_iris_broker
