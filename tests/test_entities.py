@@ -194,3 +194,37 @@ async def test_a_returning_stream_drops_what_it_does_not_replay(hass: HomeAssist
     assert set(coordinator.data.leases) == {"q1", "q2"}
     assert coordinator.data.admission == "observe"
     assert coordinator.data.report_only is True
+
+
+async def test_a_node_lists_its_own_leases(hass: HomeAssistant, aioclient_mock, enable_custom_integrations) -> None:
+    leases = [
+        {"lease_id": "q-anywhere", "state": "queued", "tenant": "echo", "vram_mb": 2000},
+        {"lease_id": "q-dragon", "state": "queued", "node": "dragon", "tenant": "echo", "kind": "llm",
+         "target": "ollama", "vram_mb": 3000, "priority": "batch", "created_at": "2026-12-17T01:00:00Z"},
+        {"lease_id": "g-dragon", "state": "granted", "node": "dragon", "tenant": "curator", "kind": "image",
+         "target": "comfy", "vram_mb": 6000, "priority": "interactive", "created_at": "2026-12-17T02:00:00Z",
+         "granted_at": "2026-12-17T02:00:01Z"},
+        {"lease_id": "g-elsewhere", "state": "granted", "node": "jarrah", "tenant": "echo", "vram_mb": 500},
+    ]
+    aioclient_mock.get(f"{BROKER}/health", json=HEALTH)
+    aioclient_mock.get(f"{BROKER}/nodes", json=[NODE])
+    aioclient_mock.get(f"{BROKER}/leases", json=leases)
+    aioclient_mock.get(f"{BROKER}/events", side_effect=_hold_stream)
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_URL: BROKER}, unique_id=BROKER)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_dragon_leases")
+    assert entity_id == "sensor.dragon_leases"
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == "2"
+    # Granted first, then by age; only this node's, and only the promised fields.
+    assert [rec["lease_id"] for rec in state.attributes["leases"]] == ["g-dragon", "q-dragon"]
+    assert state.attributes["leases"][0] == {
+        "lease_id": "g-dragon", "tenant": "curator", "kind": "image", "target": "comfy", "state": "granted",
+        "reason": None, "vram_mb": 6000, "priority": "interactive", "created_at": "2026-12-17T02:00:00Z",
+        "granted_at": "2026-12-17T02:00:01Z",
+    }
+    assert _state(hass, "sensor", f"{entry.entry_id}_queued_leases") == "2"

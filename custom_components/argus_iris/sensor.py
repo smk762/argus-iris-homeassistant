@@ -105,6 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 if uid not in added:
                     added.add(uid)
                     fresh.append(NodeSensor(coordinator, entry.entry_id, name, desc))
+            uid = f"{entry.entry_id}_{name}_leases"
+            if uid not in added:
+                added.add(uid)
+                fresh.append(NodeLeaseSensor(coordinator, entry.entry_id, name))
             for service_id in service_ids(node):
                 for key, label, device_class, unit in SERVICE_SENSORS:
                     uid = f"{entry.entry_id}_{name}_{service_id}_{key}"
@@ -146,6 +150,44 @@ class NodeSensor(IrisNodeEntity, SensorEntity):
         if node is None:
             return None
         return self._read(node)
+
+
+# The LeaseRecord fields the read surface promises (argus-iris docs/read-surface.md), minus the id.
+LEASE_FIELDS = ("tenant", "kind", "target", "state", "reason", "vram_mb", "priority", "created_at", "granted_at")
+
+
+class NodeLeaseSensor(IrisNodeEntity, SensorEntity):
+    """Queued and granted leases placed on one node: how many, and each one in the ``leases`` attribute."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"leases"})
+
+    def __init__(self, coordinator: IrisCoordinator, entry_id: str, node_name: str) -> None:
+        super().__init__(coordinator, entry_id, node_name)
+        self.entity_description = SensorEntityDescription(
+            key="leases",
+            translation_key="node_leases",
+            state_class=SensorStateClass.MEASUREMENT,
+        )
+        self._attr_unique_id = f"{entry_id}_{node_name}_leases"
+
+    def _leases(self) -> list[dict[str, Any]]:
+        data = self.coordinator.data
+        if data is None:
+            return []
+        mine = [rec for rec in data.leases.values() if rec.get("node") == self._node_name]
+        mine.sort(key=lambda rec: (rec.get("state") != "granted", str(rec.get("created_at") or "")))
+        return [{"lease_id": rec["lease_id"], **{k: rec.get(k) for k in LEASE_FIELDS}} for rec in mine]
+
+    @property
+    def native_value(self) -> int | None:
+        if self.coordinator.data is None:
+            return None
+        return len(self._leases())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"leases": self._leases()}
 
 
 class ServiceSensor(IrisNodeEntity, SensorEntity):
