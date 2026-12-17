@@ -29,6 +29,9 @@ ADMISSION_MODES = ["observe", "enforce"]
 ACTION_WARM = "warm"
 ACTION_EVICT = "evict"
 EVICT_MODES = ["auto", "evict", "unload"]
+ACTION_ACQUIRE_LEASE = "acquire_lease"
+ACTION_RELEASE_LEASE = "release_lease"
+LEASE_PRIORITIES = ["realtime", "interactive", "batch", "background"]
 
 # Fired on the Home Assistant event bus, from changes the event stream reports.
 # The broker has no such events of its own: they are the difference between one
@@ -37,6 +40,9 @@ EVENT_LEASE_QUEUED = "argus_iris_lease_queued"
 EVENT_LEASE_GRANTED = "argus_iris_lease_granted"
 EVENT_RESIDENT_GONE = "argus_iris_resident_gone"
 EVENT_AGENT_UNREACHABLE = "argus_iris_agent_unreachable"
+# For leases taken with the acquire_lease action only.
+EVENT_LEASE_ENDED = "argus_iris_lease_ended"
+EVENT_LEASE_YIELD_REQUESTED = "argus_iris_lease_yield_requested"
 
 # An Ollama model is warmed by a lease that names it, never per service.
 ADAPTERS_WITHOUT_WARM = frozenset({"ollama"})

@@ -322,7 +322,7 @@ def _json_object(raw: str) -> dict[str, Any] | None:
 
 
 class IrisClient:
-    """The broker routes this integration uses. The token is sent only to /auth/caller, warm and evict."""
+    """The broker routes this integration uses. The token is sent only to /auth/caller and the write routes."""
 
     def __init__(self, session: aiohttp.ClientSession, url: str, token: str | None = None) -> None:
         self._session = session
@@ -344,11 +344,46 @@ class IrisClient:
         """Free a resident's VRAM. A resident id is ``node/service[/model]``, slashes and all."""
         return await self._post(f"/residents/{quote(resident_id, safe='/')}/evict", {"mode": mode})
 
-    async def _post(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+    async def request_lease(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Ask for a lease. The answer's ``state`` is ``queued`` when the GPU is busy; that is not an error."""
+        return await self._post("/leases", {}, body)
+
+    async def heartbeat(self, lease_id: str) -> dict[str, Any]:
+        """Keep a granted lease alive. A lease the broker no longer has is refused with 404."""
+        return await self._post(f"/leases/{quote(lease_id, safe='')}/heartbeat", {})
+
+    async def release_lease(self, lease_id: str, *, cancelled: bool = False) -> dict[str, Any]:
+        """Give a lease back. ``cancelled`` for one that was still queued."""
+        body = {"outcome": "cancelled"} if cancelled else None
+        return await self._post(f"/leases/{quote(lease_id, safe='')}/release", {}, body)
+
+    async def lease_status(self, lease_id: str, *, wait_s: float = 0) -> dict[str, Any]:
+        """A lease's state. With ``wait_s`` the broker holds the answer until a queued lease changes."""
+        path = f"/leases/{quote(lease_id, safe='')}"
+        try:
+            async with self._session.get(
+                self._url(path),
+                params={"wait_s": f"{wait_s:g}"},
+                timeout=aiohttp.ClientTimeout(total=wait_s + 10),
+            ) as resp:
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError:
+                    body = None
+                if resp.status == 200 and isinstance(body, dict):
+                    return body
+                if resp.status == 404:
+                    raise IrisRefusedError(resp.status, _detail(body) or "the broker no longer has this lease")
+                raise IrisConnectionError(f"{path} returned {resp.status}")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise IrisConnectionError(f"{path} failed") from err
+
+    async def _post(self, path: str, params: dict[str, str], body: dict[str, Any] | None = None) -> dict[str, Any]:
         try:
             async with self._session.post(
                 self._url(path),
                 params=params,
+                json=body,
                 headers={"Authorization": f"Bearer {self._token or ''}"},
                 timeout=_ACTION_TIMEOUT,
             ) as resp:

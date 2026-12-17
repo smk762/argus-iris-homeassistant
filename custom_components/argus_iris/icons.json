@@ -46,6 +46,12 @@
     },
     "evict": {
       "service": "mdi:eject"
+    },
+    "acquire_lease": {
+      "service": "mdi:lock-outline"
+    },
+    "release_lease": {
+      "service": "mdi:lock-open-variant-outline"
     }
   }
 }

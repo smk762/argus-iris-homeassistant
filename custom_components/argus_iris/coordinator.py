@@ -32,6 +32,7 @@ from .const import (
     KNOWN_READ_SURFACE_MAJORS,
     POLL_INTERVAL,
 )
+from .leases import LeaseKeeper
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class IrisCoordinator(DataUpdateCoordinator[Snapshot]):
         self._during_poll: list[Callable[[Snapshot], object]] = []
         # Names the stream has replayed since it opened; None once ``ready`` has ended the replay.
         self._replayed: tuple[set[str], set[str]] | None = None
+        self.leases = LeaseKeeper(hass, entry, client, self._act)
 
     def start_stream(self) -> None:
         """Begin the event stream. Call after the first poll has filled ``data``.
@@ -119,7 +121,7 @@ class IrisCoordinator(DataUpdateCoordinator[Snapshot]):
         return await self._act(lambda: self.client.evict(resident_id, mode=mode))
 
     async def _act(self, call: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
-        """Run a warm or an evict, and say why in words when the broker does not do it."""
+        """Run a write, and say why in words when the broker does not do it."""
         if not self.client.has_token:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_token")
         try:

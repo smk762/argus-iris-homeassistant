@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -22,7 +23,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the warm and evict actions, which outlive any one broker."""
+    """Register the actions, which outlive any one broker."""
     async_register_services(hass)
     return True
 
@@ -40,13 +41,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[IrisCoordina
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start_stream()
+
+    async def release_leases(_event: Event) -> None:
+        await coordinator.leases.async_release_all()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, release_leases))
     version = coordinator.data.broker_version if coordinator.data else ""
     _LOGGER.debug("connected to argus-iris %s at %s", version, client.url)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[IrisCoordinator]) -> bool:
-    """Unload a broker and stop its event stream."""
+    """Unload a broker: give back the leases it holds and stop its event stream."""
+    await entry.runtime_data.leases.async_release_all()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

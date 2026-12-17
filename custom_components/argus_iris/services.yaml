@@ -33,3 +33,59 @@ evict:
       selector:
         config_entry:
           integration: argus_iris
+acquire_lease:
+  fields:
+    vram_mb:
+      required: true
+      example: 8000
+      selector:
+        number:
+          min: 1
+          max: 200000
+          mode: box
+          unit_of_measurement: MiB
+    service:
+      example: comfyui
+      selector:
+        text:
+    node:
+      example: rtx3090
+      selector:
+        text:
+    priority:
+      selector:
+        select:
+          translation_key: lease_priority
+          options:
+            - realtime
+            - interactive
+            - batch
+            - background
+    name:
+      example: Night render
+      selector:
+        text:
+    max_hold:
+      default:
+        minutes: 10
+      selector:
+        duration:
+    wait:
+      default:
+        seconds: 0
+      selector:
+        duration:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: argus_iris
+release_lease:
+  fields:
+    lease_id:
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: argus_iris
