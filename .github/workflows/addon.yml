@@ -40,7 +40,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          image=$(awk '$1 == "amd64:" {print $2}' argus_iris_broker/build.yaml)
+          image=$(sed -n 's/^ARG BUILD_FROM=//p' argus_iris_broker/Dockerfile)
           echo "pinned=$image" >> "$GITHUB_OUTPUT"
           if docker buildx imagetools inspect "$image" 2>/dev/null | awk '/Platform:/ {print $2}' | grep -Eq "^linux/$ARCH(/|$)"; then
             echo "image=$image" >> "$GITHUB_OUTPUT"

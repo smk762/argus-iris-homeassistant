@@ -1,4 +1,0 @@
-# The broker image is multi-arch, so both architectures build from the same tag.
-build_from:
-  amd64: ghcr.io/smk762/argus-iris:0.5.0
-  aarch64: ghcr.io/smk762/argus-iris:0.5.0
