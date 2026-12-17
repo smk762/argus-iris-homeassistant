@@ -21,6 +21,10 @@ The integration installs through [HACS](https://hacs.xyz/) as a custom repositor
 
 A caller token is optional. `argus-iris token` prints it where the broker runs. Without one the integration only reads.
 
+Without HACS, copy `custom_components/argus_iris` from this repository into Home Assistant's `/config/custom_components/` (through the SSH or Samba add-on, say) and restart. Update it the same way.
+
+**Home Assistant on its own VLAN or subnet.** Home Assistant must reach the broker's port, and a broker on another network will not be offered by itself, because zeroconf does not cross subnets: add the integration and type the URL. Allow Home Assistant to the broker's port only, and send the caller token across the boundary only inside TLS (a reverse proxy on 443). [iris in Home Assistant](https://github.com/smk762/argus-iris/blob/dev/docs/home-assistant.md#home-assistant-on-its-own-network) has the connections each layout needs.
+
 Home Assistant also offers the integration by itself in two cases, and sets nothing up until you confirm:
 
 - the [broker add-on](#broker-add-on) is running, which fills in the address and the caller token;
@@ -169,7 +173,7 @@ When the broker advertises a read surface with a later major version than this i
 
 ## Broker add-on
 
-The add-on runs the broker and its dashboard on the Home Assistant machine. The broker needs no GPU; the agents stay on the GPU machines. A broker already running elsewhere does not need it: give the integration its URL.
+The add-on runs the broker and its dashboard on the Home Assistant machine. The broker needs no GPU; the agents stay on the GPU machines. A broker already running elsewhere does not need it: give the integration its URL. Do not run both over the same GPU machines: two brokers do not share leases, so each admits work against the same VRAM and may unload what the other granted.
 
 [![Add this add-on repository to Home Assistant.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsmk762%2Fargus-iris-homeassistant)
 
