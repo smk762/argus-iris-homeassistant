@@ -177,7 +177,7 @@ Add the repository with the button, or under **Settings → Add-ons → Add-on s
 
 It runs on amd64 and on aarch64, which is every Raspberry Pi that runs 64-bit Home Assistant OS (3, 4 and 5). 32-bit ARM is not supported.
 
-The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, release 0.4.0: the first with the read surface, ingress support and an arm64 build. The **Add-on** workflow builds and checks the add-on on both architectures, against that image, or against the broker's `dev` branch, with a warning, when the pinned image is not published for one of them.
+The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, release 0.5.0. (0.4.0 was the first with the read surface, ingress support and an arm64 build; 0.5.0 makes forgetting a node an operator's step, which the add-on's proxy follows.) The **Add-on** workflow builds and checks the add-on on both architectures, against that image, or against the broker's `dev` branch, with a warning, when the pinned image is not published for one of them.
 
 ## Read surface
 

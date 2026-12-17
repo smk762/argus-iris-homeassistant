@@ -9,7 +9,7 @@ amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant O
 ## Setting up
 
 1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
-2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. The GPU appears by itself within a minute. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
+2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. The GPU appears by itself within a minute; then press **Approve** on it in the **Services** tab, which lets the broker start and stop containers there. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
 3. Home Assistant offers the **Argus Iris** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
 
 ## Options

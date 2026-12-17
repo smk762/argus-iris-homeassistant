@@ -5,8 +5,9 @@ ingress proxy is the only peer this listens to. The broker's own rules do not ch
 token, and its cross-site write guard still sees the browser's ``Origin``, which this passes through untouched. All
 this does is put the right token on each request:
 
-* a path under ``/operator`` gets the operator token;
-* every other path gets the caller token.
+* a path under ``/operator`` gets the operator token, and so does forgetting a node (``DELETE /nodes/{name}``,
+  an operator's step since broker 0.5.0);
+* every other request gets the caller token.
 
 Whatever ``Authorization`` the browser sent is dropped, so a token typed into the dashboard on another day cannot
 ride along beside the real one. The tokens never leave this container: they go only to the broker on localhost.
@@ -46,6 +47,15 @@ def is_operator_path(path: bytes) -> bool:
     return path == b"/operator" or path.startswith(b"/operator/")
 
 
+def needs_operator(method: str, path: bytes) -> bool:
+    """Whether the broker checks this request against the operator token, not the caller token."""
+    path = path.split(b"?", 1)[0]
+    if is_operator_path(path):
+        return True
+    # Forgetting an announced node. Reading /nodes and /nodes/{name} stays a caller's.
+    return method == "DELETE" and path.startswith(b"/nodes/") and len(path) > len(b"/nodes/")
+
+
 class IngressProxy:
     def __init__(
         self,
@@ -73,7 +83,7 @@ class IngressProxy:
             return
 
         path: bytes = scope.get("raw_path") or scope["path"].encode()
-        token = read_token(self._state_dir / ("operator-token" if is_operator_path(path) else "caller-token"))
+        token = read_token(self._state_dir / ("operator-token" if needs_operator(scope["method"], path) else "caller-token"))
         headers = [(name, value) for name, value in scope["headers"] if name.lower() not in _DROP_REQUEST]
         if token:
             headers.append((b"authorization", f"Bearer {token}".encode()))
