@@ -125,3 +125,22 @@ def test_forgetting_a_node_is_an_operators_step() -> None:
     assert not needs_operator("GET", b"/nodes")
     assert not needs_operator("DELETE", b"/nodes/")
     assert not needs_operator("POST", b"/leases")
+
+
+async def test_a_doubled_leading_slash_reaches_the_broker_as_one(tmp_path: Path) -> None:
+    # Supervisor opened `<ingress>//ui/` while `ingress_entry` began with a slash; the broker 404s on `//ui/`.
+    seen: list[httpx.Request] = []
+    async with _browser(_proxy(tmp_path, seen)) as browser:
+        reply = await browser.get("http://ha.local:8123//ui/")
+        await browser.delete("http://ha.local:8123//nodes/gpu0")
+    assert reply.status_code == 200
+    first, second = seen
+    assert first.url.raw_path == b"/ui/"
+    assert second.url.raw_path == b"/nodes/gpu0"
+    assert second.headers["authorization"] == "Bearer operator-secret"
+
+
+def test_the_ingress_entry_is_relative_to_the_ingress_prefix() -> None:
+    config = Path(__file__).parents[1] / "argus_iris_broker" / "config.yaml"
+    (entry,) = [line.split(":", 1)[1].strip() for line in config.read_text().splitlines() if line.startswith("ingress_entry:")]
+    assert entry == "ui/"
