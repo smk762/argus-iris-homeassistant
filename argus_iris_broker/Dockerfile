@@ -1,4 +1,5 @@
-# The first broker release with the read surface (argus-iris#155) and ingress (argus-iris#156).
+# The broker release this add-on runs. The image is multi-arch, so amd64 and aarch64 build from the same tag.
+# (The Supervisor has deprecated build.yaml; the base image is set here only.)
 ARG BUILD_FROM=ghcr.io/smk762/argus-iris:0.5.0
 FROM ${BUILD_FROM}
 
