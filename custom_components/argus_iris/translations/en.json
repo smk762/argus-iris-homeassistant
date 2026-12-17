@@ -73,6 +73,9 @@
           "observe": "Observe",
           "enforce": "Enforce"
         }
+      },
+      "node_leases": {
+        "name": "Leases"
       }
     },
     "binary_sensor": {

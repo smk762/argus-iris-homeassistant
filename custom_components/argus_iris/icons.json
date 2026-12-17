@@ -24,6 +24,9 @@
       },
       "admission_mode": {
         "default": "mdi:tune-variant"
+      },
+      "node_leases": {
+        "default": "mdi:ticket-confirmation-outline"
       }
     },
     "binary_sensor": {
