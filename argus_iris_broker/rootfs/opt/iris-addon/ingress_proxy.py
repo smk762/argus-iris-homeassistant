@@ -83,6 +83,9 @@ class IngressProxy:
             return
 
         path: bytes = scope.get("raw_path") or scope["path"].encode()
+        # Supervisor joins its ingress prefix and `ingress_entry` with a slash, so an entry that starts with one arrives as
+        # `//ui/`, which the broker answers 404. One leading slash, before the token is chosen by path.
+        path = b"/" + path.lstrip(b"/")
         token = read_token(self._state_dir / ("operator-token" if needs_operator(scope["method"], path) else "caller-token"))
         headers = [(name, value) for name, value in scope["headers"] if name.lower() not in _DROP_REQUEST]
         if token:

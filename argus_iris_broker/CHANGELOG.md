@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- The sidebar panel opens the dashboard. It showed `{"detail":"Not Found"}`: the ingress entry began with a slash, so
+  Home Assistant asked the broker for `//ui/`.
+
 ## 0.2.0
 
 - Broker 0.5.0. A GPU machine that announces itself must now be approved once, on the dashboard's **Services** tab, before the broker starts or stops containers on it.
