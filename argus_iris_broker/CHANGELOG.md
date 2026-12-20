@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The add-on tells the broker Home Assistant's LAN address and published port, so the **Connect** tab's command no longer carries a remote-access name. Takes effect with a 0.6.0 broker.
+
 ## 0.2.1
 
 - The sidebar panel opens the dashboard. It showed `{"detail":"Not Found"}`: the ingress entry began with a slash, so

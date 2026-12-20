@@ -11,7 +11,7 @@ amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant O
 ## Setting up
 
 1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
-2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. The GPU appears by itself within a minute; then press **Approve** on it in the **Services** tab, which lets the broker start and stop containers there. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
+2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. An agent reports to one broker: on a machine that already runs one, do not run the command, and if that agent belongs to another broker, give the integration that broker's URL and leave this add-on out. The GPU appears by itself within a minute; then press **Approve** on it in the **Services** tab, which lets the broker start and stop containers there. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
 3. Home Assistant offers the **Argus Iris** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
 
 ## Options
@@ -33,6 +33,8 @@ Open it under **Network** when something on the LAN has to reach the broker:
 - a caller that takes leases.
 
 Reading needs no token. Every write on that port still needs one.
+
+With a 0.6.0 broker or newer, the command on the **Connect** tab carries Home Assistant's own LAN address and the port you set, however you opened Home Assistant. While the port is closed, the tab says so instead. Restart the add-on after changing either.
 
 When Home Assistant is on its own VLAN, the broker here also has to reach port 9110 on every GPU machine, and announcing agents need a rule back to port 8120 on Home Assistant. A firewall that blocks the IoT network from starting connections into the rest of the LAN blocks the first of these: there, a broker on the GPU side, with one rule from Home Assistant to it, is simpler.
 

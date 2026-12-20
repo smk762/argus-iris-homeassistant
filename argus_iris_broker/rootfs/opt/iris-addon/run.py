@@ -64,6 +64,35 @@ def write_config(options: dict) -> Path:
     return path
 
 
+async def pairing_url(client: httpx.AsyncClient) -> str | None:
+    """Where a GPU machine reaches the broker: Home Assistant's own LAN address and the port published for 8120.
+
+    ``none`` while the port is closed, and None where the Supervisor cannot say, which leaves the dashboard to guess.
+    The dashboard cannot work this out itself: it is opened under whatever name reaches Home Assistant (#17).
+    """
+    supervisor_token = os.environ.get("SUPERVISOR_TOKEN")
+    if not supervisor_token:
+        return None
+    headers = {"Authorization": f"Bearer {supervisor_token}"}
+
+    async def data(path: str) -> dict:
+        reply = await client.get(f"{SUPERVISOR}{path}", headers=headers)
+        reply.raise_for_status()
+        return reply.json()["data"]
+
+    try:
+        port = ((await data("/addons/self/info")).get("network") or {}).get(f"{BROKER_PORT}/tcp")
+        if not port:
+            return "none"
+        for interface in (await data("/network/info"))["interfaces"]:
+            addresses = (interface.get("ipv4") or {}).get("address") or []
+            if interface.get("primary") and addresses:
+                return f"http://{addresses[0].split('/')[0]}:{port}"
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as err:
+        log(f"could not ask the Supervisor for the broker's LAN address: {err!r}")
+    return None
+
+
 async def announce() -> None:
     """Supervisor discovery: the integration's config flow gets the broker's address and caller token."""
     supervisor_token = os.environ.get("SUPERVISOR_TOKEN")
@@ -117,6 +146,10 @@ async def main() -> int:
         "HOME": str(DATA),
     }
     env.pop("SUPERVISOR_TOKEN", None)  # the broker has no use for it
+    async with httpx.AsyncClient(timeout=10) as client:
+        url = await pairing_url(client)
+    if url:
+        env["IRIS_PAIRING_URL"] = url  # read by brokers from 0.6.0; older ones ignore it
     if isinstance(options.get("agent_token"), str) and options["agent_token"].strip():
         env["IRIS_AGENT_TOKEN"] = options["agent_token"].strip()
     broker = await asyncio.create_subprocess_exec(
