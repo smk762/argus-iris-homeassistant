@@ -144,3 +144,37 @@ def test_the_ingress_entry_is_relative_to_the_ingress_prefix() -> None:
     config = Path(__file__).parents[1] / "argus_iris_broker" / "config.yaml"
     (entry,) = [line.split(":", 1)[1].strip() for line in config.read_text().splitlines() if line.startswith("ingress_entry:")]
     assert entry == "ui/"
+
+
+@pytest.mark.parametrize(
+    ("port", "told"), [(8120, "http://192.0.2.4:8120"), (18120, "http://192.0.2.4:18120"), (None, "none")]
+)
+async def test_the_pairing_address_is_home_assistants_own_and_the_published_port(
+    monkeypatch: pytest.MonkeyPatch, port: int | None, told: str
+) -> None:
+    import run
+
+    def supervisor(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer sup"
+        if request.url.path == "/addons/self/info":
+            return httpx.Response(200, json={"data": {"network": {"8120/tcp": port}}})
+        interfaces = [
+            {"primary": False, "ipv4": {"address": ["198.51.100.7/24"]}},
+            {"primary": True, "ipv4": {"address": ["192.0.2.4/24"]}},
+        ]
+        return httpx.Response(200, json={"data": {"interfaces": interfaces}})
+
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "sup")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(supervisor)) as client:
+        assert await run.pairing_url(client) == told
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(403), httpx.Response(200, json={"data": []})])
+async def test_a_supervisor_that_cannot_say_leaves_the_dashboard_to_guess(
+    monkeypatch: pytest.MonkeyPatch, reply: httpx.Response
+) -> None:
+    import run
+
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "sup")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: reply)) as client:
+        assert await run.pairing_url(client) is None
