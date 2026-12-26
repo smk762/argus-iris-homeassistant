@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The add-on and its sidebar panel are called **vramstoker**, the broker's name since its 0.8.0. The slug is unchanged, so this is an ordinary update: the data, tokens and options stay.
 - The add-on tells the broker Home Assistant's LAN address and published port, so the **Connect** tab's command no longer carries a remote-access name. Takes effect with a 0.6.0 broker.
 
 ## 0.2.1

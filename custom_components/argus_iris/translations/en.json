@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to an argus-iris broker",
+        "title": "Connect to a vramstoker broker",
         "description": "The broker URL. A caller token is optional: without one the integration is read-only.",
         "data": {
           "url": "Broker URL",
@@ -15,7 +15,7 @@
       },
       "confirm": {
         "title": "Broker found",
-        "description": "argus-iris {version} at {url}."
+        "description": "vramstoker {version} at {url}."
       },
       "reauth_confirm": {
         "title": "Update the caller token",
@@ -25,14 +25,14 @@
         }
       },
       "hassio_confirm": {
-        "title": "Argus Iris broker add-on",
-        "description": "Set up the broker the {addon} add-on runs (argus-iris {version})? Its caller token is filled in, so warm and evict will work."
+        "title": "vramstoker broker add-on",
+        "description": "Set up the broker the {addon} add-on runs (vramstoker {version})? Its caller token is filled in, so warm and evict will work."
       }
     },
     "error": {
       "cannot_connect": "Could not reach that address.",
       "invalid_url": "Enter an http or https URL with a host. The only path accepted is /ui/.",
-      "not_iris": "That address answered, and it is not an argus-iris broker.",
+      "not_iris": "That address answered, and it is not a vramstoker broker.",
       "unknown_read_surface": "This broker does not advertise read surface version 1.x, the only one this integration understands. A broker without one is too old; a newer major needs a newer integration.",
       "invalid_auth": "The caller token was rejected.",
       "token_not_set": "This broker has no caller token set."
@@ -40,7 +40,7 @@
     "abort": {
       "already_configured": "This broker is already set up.",
       "reauth_successful": "The caller token setting was updated.",
-      "cannot_connect": "The broker that was found did not answer as an argus-iris broker this integration understands."
+      "cannot_connect": "The broker that was found did not answer as a vramstoker broker this integration understands."
     },
     "flow_title": "{name}"
   },
@@ -219,16 +219,16 @@
       "message": "{service} holds no VRAM, so there is nothing to unload."
     },
     "no_such_broker": {
-      "message": "No argus-iris broker with that id is set up and running."
+      "message": "No vramstoker broker with that id is set up and running."
     },
     "which_broker": {
-      "message": "More than one argus-iris broker is set up. Say which with config_entry_id."
+      "message": "More than one vramstoker broker is set up. Say which with config_entry_id."
     }
   },
   "issues": {
     "broker_newer": {
-      "title": "The argus-iris broker is newer than this integration",
-      "description": "The broker at {url} advertises read surface {version}. This integration understands version 1.x only, so it has stopped reading that broker. Update the Argus Iris integration through HACS, then reload it."
+      "title": "The vramstoker broker is newer than this integration",
+      "description": "The broker at {url} advertises read surface {version}. This integration understands version 1.x only, so it has stopped reading that broker. Update the vramstoker integration through HACS, then reload it."
     }
   }
 }

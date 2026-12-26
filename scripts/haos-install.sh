@@ -27,7 +27,7 @@ fi
 cat <<'NEXT'
 Copied. Now, in Home Assistant:
   1. Settings > System > Restart Home Assistant (loads the integration).
-  2. Settings > Add-ons > Add-on store > menu > Check for updates. "Argus Iris broker" is under Local add-ons.
+  2. Settings > Add-ons > Add-on store > menu > Check for updates. "vramstoker broker" is under Local add-ons.
      If it was installed before, uninstall it first, or use Rebuild, so the new files are built.
   3. Install and start it. It builds on the machine, which takes a minute or two.
 NEXT

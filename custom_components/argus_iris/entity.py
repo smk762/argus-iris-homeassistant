@@ -25,9 +25,9 @@ class IrisBrokerEntity(CoordinatorEntity[IrisCoordinator]):
         data = self.coordinator.data
         return DeviceInfo(
             identifiers={(DOMAIN, self._entry_id)},
-            name=f"Iris ({self.coordinator.client.url.split('://', 1)[-1]})",
+            name=f"vramstoker ({self.coordinator.client.url.split('://', 1)[-1]})",
             manufacturer="Argus",
-            model="iris",
+            model="vramstoker",
             sw_version=data.broker_version if data else None,
             configuration_url=f"{self.coordinator.client.url}/ui/",
         )

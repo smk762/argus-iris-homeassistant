@@ -15,7 +15,7 @@ from .broker import HEALTH
 ADDON = "http://abc123-argus-iris-broker:8120"
 INFO = HassioServiceInfo(
     config={"host": "abc123-argus-iris-broker", "port": 8120, "token": "generated"},
-    name="Argus Iris broker",
+    name="vramstoker broker",
     slug="abc123_argus_iris_broker",
     uuid="1234",
 )
@@ -38,12 +38,12 @@ async def test_the_addon_is_offered_and_set_up_only_on_confirm(hass: HomeAssista
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "hassio"}, data=INFO)
     assert result["type"] == "form"
     assert result["step_id"] == "hassio_confirm"
-    assert result["description_placeholders"] == {"addon": "Argus Iris broker", "version": "0.4.0"}
+    assert result["description_placeholders"] == {"addon": "vramstoker broker", "version": "0.4.0"}
     assert not hass.config_entries.async_entries(DOMAIN)
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
-    assert result["title"] == "Argus Iris broker"
+    assert result["title"] == "vramstoker broker"
     assert result["data"] == {CONF_URL: ADDON, CONF_TOKEN: "generated"}
     await hass.async_block_till_done()
     await hass.config_entries.async_unload(result["result"].entry_id)

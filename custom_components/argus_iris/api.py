@@ -1,11 +1,11 @@
-"""HTTP client for the argus-iris broker read surface.
+"""HTTP client for the vramstoker (formerly argus-iris) broker read surface.
 
 Read surface major version 1 (the broker's ``docs/read-surface.md``), which
 this integration will set up against. Unknown fields, lease states and event
 kinds are ignored, as that document asks.
 
 ``GET /health``
-    ``service`` is ``argus-iris``. ``version`` is the broker version, shown in
+    ``service`` is ``argus-iris`` or ``vramstoker``. ``version`` is the broker version, shown in
     the config flow. ``wire.read_surface_version`` is ``"1.<minor>"``. ``mode``
     is ``observe-only`` or ``admission``. ``report_only`` is a bool.
 
@@ -63,6 +63,10 @@ _ACTION_TIMEOUT = aiohttp.ClientTimeout(total=180)
 _STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=45)
 
 
+# What /health calls the broker. It was argus-iris before its 0.8.0, and still says so within read surface 1.
+BROKER_SERVICES = ("argus-iris", "vramstoker")
+
+
 class IrisError(Exception):
     """The broker could not be used."""
 
@@ -72,7 +76,7 @@ class IrisConnectionError(IrisError):
 
 
 class IrisNotIrisError(IrisError):
-    """The address answered, and it is not argus-iris."""
+    """The address answered, and it is not a vramstoker broker."""
 
     def __init__(self, service: str | None) -> None:
         self.service = service
@@ -466,8 +470,8 @@ class IrisClient:
     def _check_health(health: Any) -> None:
         if not isinstance(health, dict):
             raise IrisConnectionError("/health was not an object")
-        if health.get("service") != "argus-iris":
-            service = health.get("service")
+        service = health.get("service")
+        if service not in BROKER_SERVICES:
             raise IrisNotIrisError(service if isinstance(service, str) else None)
         version = read_surface_version(health)
         if not surface_is_known(version):

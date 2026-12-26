@@ -1,4 +1,4 @@
-"""The Argus Iris integration."""
+"""The vramstoker integration, named Argus Iris before the broker was renamed. Its domain keeps the old name."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[IrisCoordina
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, release_leases))
     version = coordinator.data.broker_version if coordinator.data else ""
-    _LOGGER.debug("connected to argus-iris %s at %s", version, client.url)
+    _LOGGER.debug("connected to vramstoker %s at %s", version, client.url)
     return True
 
 

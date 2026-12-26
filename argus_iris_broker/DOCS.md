@@ -1,6 +1,6 @@
-# Argus Iris broker
+# vramstoker broker
 
-This add-on runs the argus-iris broker and its dashboard on the Home Assistant machine. The broker needs no GPU: it reads an agent on each GPU machine over the LAN. The agent is not an add-on. Install it on each GPU machine as the [argus-iris documentation](https://github.com/smk762/argus-iris#readme) describes.
+This add-on runs the vramstoker (formerly argus-iris) broker and its dashboard on the Home Assistant machine. The broker needs no GPU: it reads an agent on each GPU machine over the LAN. The agent is not an add-on. Install it on each GPU machine as the [vramstoker documentation](https://github.com/smk762/vramstoker#readme) describes.
 
 **Already running a broker?** Leave this add-on out and give the integration that broker's URL. Two brokers over the same agents each grant leases against the same VRAM.
 
@@ -10,16 +10,16 @@ amd64 machines, and aarch64: a Raspberry Pi 3, 4 or 5 on 64-bit Home Assistant O
 
 ## Setting up
 
-1. Start the add-on and open **Iris** in the sidebar. The panel is shown to administrators only.
+1. Start the add-on and open **vramstoker** in the sidebar. The panel is shown to administrators only.
 2. Open port 8120 under **Network** (see [The port](#the-port)), then run the command from the dashboard's **Connect** tab, **Add a GPU host**, on each GPU machine. An agent reports to one broker: on a machine that already runs one, do not run the command, and if that agent belongs to another broker, give the integration that broker's URL and leave this add-on out. The GPU appears by itself within a minute; then press **Approve** on it in the **Services** tab, which lets the broker start and stop containers there. Or leave the port closed, run the agent yourself, and add it in the **Manage** tab by its address (`http://<gpu-machine>:9110`). Add its services in **Manage**.
-3. Home Assistant offers the **Argus Iris** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
+3. Home Assistant offers the **vramstoker** integration with the broker's address and token filled in. Accept it to get the entities, actions and buttons. The integration is installed separately, through HACS.
 
 ## Options
 
 | Option | What it does |
 |---|---|
 | **Admission mode** | `observe` (the default) grants every lease at once and records whether it would have fit. `enforce` queues what does not fit and evicts idle models to make room. Run `observe` first. |
-| **Agent token** | The `IRIS_AGENT_TOKEN` your agents run with. The broker needs it to start and stop containers through an agent, and to accept an agent that announces itself. Leave it empty for a new setup: the broker makes one when you ask for the command on the **Connect** tab. |
+| **Agent token** | The `VRAMSTOKER_AGENT_TOKEN` your agents run with (`IRIS_AGENT_TOKEN` on agents before 0.8.0). The broker needs it to start and stop containers through an agent, and to accept an agent that announces itself. Leave it empty for a new setup: the broker makes one when you ask for the command on the **Connect** tab. |
 
 Nodes and services are not options. They are added in the dashboard and kept in the add-on's data, which is part of its backup.
 
@@ -29,7 +29,7 @@ Port 8120, the broker's API, is closed by default. The dashboard and the integra
 
 Open it under **Network** when something on the LAN has to reach the broker:
 
-- an agent started with `IRIS_BROKER_URL`, which announces itself to the broker instead of being added in the dashboard (the command on the dashboard's **Connect** tab does this);
+- an agent started with `VRAMSTOKER_BROKER_URL` (`IRIS_BROKER_URL` before 0.8.0), which announces itself to the broker instead of being added in the dashboard (the command on the dashboard's **Connect** tab does this);
 - a caller that takes leases.
 
 Reading needs no token. Every write on that port still needs one.

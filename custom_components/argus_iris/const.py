@@ -1,9 +1,10 @@
-"""Constants for the Argus Iris integration."""
+"""Constants for the vramstoker integration."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
+# The domain and the event names keep the old name: changing them would orphan every install and automation.
 DOMAIN = "argus_iris"
 
 CONF_URL = "url"

@@ -7,7 +7,7 @@ configuration:
   agent_token:
     name: Agent token
     description: >-
-      The IRIS_AGENT_TOKEN your agents run with. The broker needs it to start and stop
+      The VRAMSTOKER_AGENT_TOKEN (IRIS_AGENT_TOKEN before 0.8.0) your agents run with. The broker needs it to start and stop
       containers through an agent, and to accept an agent that announces itself.
 network:
   8120/tcp: Broker API (off unless a port is set). Writes need a token.
