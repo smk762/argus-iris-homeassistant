@@ -1,4 +1,4 @@
-"""Config flow for Argus Iris."""
+"""Config flow for vramstoker."""
 
 from __future__ import annotations
 

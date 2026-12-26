@@ -1,7 +1,7 @@
-name: Argus Iris broker
+name: vramstoker broker
 version: "0.2.1"
 slug: argus_iris_broker
-description: The argus-iris GPU lease broker and its dashboard. Needs no GPU; agents stay on the GPU machines.
+description: The vramstoker GPU lease broker and its dashboard. Needs no GPU; agents stay on the GPU machines.
 url: https://github.com/smk762/argus-iris-homeassistant/tree/main/argus_iris_broker
 arch:
   - amd64
@@ -17,7 +17,7 @@ ingress_port: 8099
 # With the trailing slash: the broker redirects /ui to an absolute URL, which ingress cannot follow. Without a leading
 # one: Supervisor appends this to `/api/hassio_ingress/<token>/`, and `/ui/` made the panel open `<token>//ui/` (404).
 ingress_entry: ui/
-panel_title: Iris
+panel_title: vramstoker
 panel_icon: mdi:expansion-card
 panel_admin: true
 ports:

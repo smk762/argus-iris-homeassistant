@@ -47,13 +47,13 @@ jobs:
           else
             # Not released for this architecture yet: the add-on cannot be installed there. Test against the
             # broker's dev branch so the add-on itself is still known to work.
-            echo "::warning::$image is not published for linux/$ARCH. Testing against argus-iris dev instead."
+            echo "::warning::$image is not published for linux/$ARCH. Testing against vramstoker dev instead."
             echo "image=" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.base.outputs.image == ''
         with:
-          repository: smk762/argus-iris
+          repository: smk762/vramstoker
           ref: dev
           path: broker-src
           fetch-depth: 0 # the broker's version comes from its git history
@@ -62,11 +62,11 @@ jobs:
         if: steps.base.outputs.image == ''
         env:
           ARCH: ${{ matrix.arch }}
-        run: docker buildx build --platform "linux/$ARCH" --load -t local/argus-iris:dev broker-src
+        run: docker buildx build --platform "linux/$ARCH" --load -t local/vramstoker:dev broker-src
       - name: Build the add-on
         env:
           ARCH: ${{ matrix.arch }}
-          BASE: ${{ steps.base.outputs.image || 'local/argus-iris:dev' }}
+          BASE: ${{ steps.base.outputs.image || 'local/vramstoker:dev' }}
         run: |
           docker buildx build --platform "linux/$ARCH" --load --build-arg "BUILD_FROM=$BASE" \
             -t local/iris-addon:test argus_iris_broker

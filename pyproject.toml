@@ -1,7 +1,7 @@
 [project]
 name = "argus-iris-homeassistant"
 version = "0.1.0"
-description = "Home Assistant integration for the argus-iris GPU lease broker"
+description = "Home Assistant integration for the vramstoker GPU lease broker"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
