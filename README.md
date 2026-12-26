@@ -1,6 +1,8 @@
-# Argus Iris for Home Assistant
+# vramstoker for Home Assistant
 
-A [Home Assistant](https://www.home-assistant.io/) integration for [argus-iris](https://github.com/smk762/argus-iris), the VRAM-aware GPU lease broker. It reads a broker on the LAN and exposes each GPU, the services holding VRAM on it, and the broker's queue.
+A [Home Assistant](https://www.home-assistant.io/) integration for [vramstoker](https://github.com/smk762/vramstoker) (formerly argus-iris), the VRAM-aware GPU lease broker. It reads a broker on the LAN and exposes each GPU, the services holding VRAM on it, and the broker's queue.
+
+The integration's domain, its `argus_iris.*` actions and `argus_iris_*` events, and the add-on's slug keep the old name, so existing setups and automations carry on unchanged. Brokers from before the rename work too.
 
 This repository holds two things:
 
@@ -14,21 +16,21 @@ The integration installs through [HACS](https://hacs.xyz/) as a custom repositor
 [![Open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=smk762&repository=argus-iris-homeassistant&category=integration)
 
 1. Use the button above, or in HACS open the menu, choose **Custom repositories**, and add `https://github.com/smk762/argus-iris-homeassistant` with the type **Integration**.
-2. Download **Argus Iris** and restart Home Assistant.
+2. Download **vramstoker** and restart Home Assistant.
 3. Add the integration and enter the broker URL (`http://host:8120`).
 
-[![Add the Argus Iris integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=argus_iris)
+[![Add the vramstoker integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=argus_iris)
 
-A caller token is optional. `argus-iris token` prints it where the broker runs. Without one the integration only reads.
+A caller token is optional. `vramstoker token` (`argus-iris token` before 0.8.0) prints it where the broker runs. Without one the integration only reads.
 
 Without HACS, copy `custom_components/argus_iris` from this repository into Home Assistant's `/config/custom_components/` (through the SSH or Samba add-on, say) and restart. Update it the same way.
 
-**Home Assistant on its own VLAN or subnet.** Home Assistant must reach the broker's port, and a broker on another network will not be offered by itself, because zeroconf does not cross subnets: add the integration and type the URL. Allow Home Assistant to the broker's port only, and send the caller token across the boundary only inside TLS (a reverse proxy on 443). [iris in Home Assistant](https://github.com/smk762/argus-iris/blob/dev/docs/home-assistant.md#home-assistant-on-its-own-network) has the connections each layout needs.
+**Home Assistant on its own VLAN or subnet.** Home Assistant must reach the broker's port, and a broker on another network will not be offered by itself, because zeroconf does not cross subnets: add the integration and type the URL. Allow Home Assistant to the broker's port only, and send the caller token across the boundary only inside TLS (a reverse proxy on 443). [vramstoker in Home Assistant](https://github.com/smk762/vramstoker/blob/dev/docs/home-assistant.md#home-assistant-on-its-own-network) has the connections each layout needs.
 
 Home Assistant also offers the integration by itself in two cases, and sets nothing up until you confirm:
 
 - the [broker add-on](#broker-add-on) is running, which fills in the address and the caller token;
-- a broker on the network advertises `_argus-iris._tcp` over zeroconf, which fills in the address only. The broker does this from 0.4.0 when it is started with `IRIS_ZEROCONF=1` on an address the LAN can reach.
+- a broker on the network advertises `_vramstoker._tcp` or `_argus-iris._tcp` over zeroconf, which fills in the address only. The broker does this from 0.4.0 when it is started with `VRAMSTOKER_ZEROCONF=1` (`IRIS_ZEROCONF=1` before 0.8.0) on an address the LAN can reach.
 
 ## What it shows
 
@@ -60,7 +62,7 @@ A `resident` is `node/service`, or `node/service/model` for Ollama, as the broke
 
 Each service also gets two buttons on its GPU's device: **warm**, and **unload**, which frees every resident the service holds. Ollama has no warm button: the broker warms an Ollama model through a lease that names it.
 
-When the broker refuses, the error is its reason, for example "The broker refused: this broker is report-only (IRIS_REPORT_ONLY): it never acts" or "The broker refused: comfyui is busy (1): nothing was done; retry after the work finishes".
+When the broker refuses, the error is its reason, for example "The broker refused: this broker is report-only (VRAMSTOKER_REPORT_ONLY): it never acts" or "The broker refused: comfyui is busy (1): nothing was done; retry after the work finishes".
 
 ## Holding VRAM from an automation
 
@@ -156,13 +158,13 @@ automation:
   - alias: A job has queued for ten minutes
     triggers:
       - trigger: numeric_state
-        entity_id: sensor.iris_broker_local_8120_queued_leases
+        entity_id: sensor.vramstoker_broker_local_8120_queued_leases
         above: 0
         for: "00:10:00"
     actions:
       - action: notify.notify
         data:
-          message: "{{ states('sensor.iris_broker_local_8120_queued_leases') }} job(s) have waited ten minutes for a GPU."
+          message: "{{ states('sensor.vramstoker_broker_local_8120_queued_leases') }} job(s) have waited ten minutes for a GPU."
 ```
 
 ## Diagnostics and repairs
@@ -177,7 +179,7 @@ The add-on runs the broker and its dashboard on the Home Assistant machine. The 
 
 [![Add this add-on repository to Home Assistant.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsmk762%2Fargus-iris-homeassistant)
 
-Add the repository with the button, or under **Settings → Add-ons → Add-on store → Repositories**, then install **Argus Iris broker**. Its dashboard appears in the sidebar for administrators, and Home Assistant offers the integration with the broker's address and token filled in. [argus_iris_broker/DOCS.md](argus_iris_broker/DOCS.md) has the options, the port and how the panel is protected.
+Add the repository with the button, or under **Settings → Add-ons → Add-on store → Repositories**, then install **vramstoker broker**. Its dashboard appears in the sidebar for administrators, and Home Assistant offers the integration with the broker's address and token filled in. [argus_iris_broker/DOCS.md](argus_iris_broker/DOCS.md) has the options, the port and how the panel is protected.
 
 It runs on amd64 and on aarch64, which is every Raspberry Pi that runs 64-bit Home Assistant OS (3, 4 and 5). 32-bit ARM is not supported.
 
@@ -185,7 +187,7 @@ The add-on builds on the broker image `ghcr.io/smk762/argus-iris`, release 0.5.0
 
 ## Read surface
 
-Setup refuses a broker that does not advertise read surface **1.x** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [argus-iris#155](https://github.com/smk762/argus-iris/issues/155): a minor version only adds, so any `1.<minor>` is accepted, and unknown fields, lease states and event kinds are ignored. The routes and fields the integration reads are listed at the top of `custom_components/argus_iris/api.py`.
+Setup refuses a broker that does not advertise read surface **1.x** at `/health` → `wire.read_surface_version`. That field is the compatibility promise from [vramstoker#155](https://github.com/smk762/vramstoker/issues/155): a minor version only adds, so any `1.<minor>` is accepted, and unknown fields, lease states and event kinds are ignored. The routes and fields the integration reads are listed at the top of `custom_components/argus_iris/api.py`.
 
 A broker with no such field (0.3.0 and earlier), or with another major version, is rejected with a config-flow error. The broker needs to be 0.4.0 or later.
 

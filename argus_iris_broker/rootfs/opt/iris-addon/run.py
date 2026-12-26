@@ -1,4 +1,4 @@
-"""Entrypoint of the Argus Iris broker add-on.
+"""Entrypoint of the vramstoker broker add-on.
 
 1. As root: hand /data to the broker's user and drop to it. The Supervisor creates /data root-owned, the broker image
    runs as uid 8120, and the broker refuses a token file it does not own.

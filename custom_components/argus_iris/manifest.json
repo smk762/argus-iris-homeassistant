@@ -1,6 +1,6 @@
 {
   "domain": "argus_iris",
-  "name": "Argus Iris",
+  "name": "vramstoker",
   "codeowners": [
     "@smk762"
   ],
@@ -12,6 +12,7 @@
   "requirements": [],
   "version": "0.1.0",
   "zeroconf": [
-    "_argus-iris._tcp.local."
+    "_argus-iris._tcp.local.",
+    "_vramstoker._tcp.local."
   ]
 }
