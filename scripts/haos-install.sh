@@ -3,7 +3,7 @@
 # Needs the "Terminal & SSH" (or "Advanced SSH & Web Terminal") add-on with your key in it.
 # Usage: scripts/haos-install.sh root@homeassistant.local [ssh options]
 #
-# IRIS_BROKER_TAG=0.4.0 builds the add-on on that broker image instead of the one the Dockerfile pins, for testing
+# IRIS_BROKER_TAG=0.8.0 builds the add-on on that broker image instead of the one the Dockerfile pins, for testing
 # before the pinned release is published.
 #
 # The integration goes to /config/custom_components/argus_iris, the add-on to /addons/argus_iris_broker, where the
@@ -20,8 +20,8 @@ tar -cf - --exclude __pycache__ argus_iris_broker |
   ssh "$@" "$target" 'rm -rf /addons/argus_iris_broker && tar -C /addons -xf -'
 if [ -n "${IRIS_BROKER_TAG:-}" ]; then
   case $IRIS_BROKER_TAG in *[!A-Za-z0-9._-]*) echo "bad IRIS_BROKER_TAG" >&2; exit 1 ;; esac
-  ssh "$@" "$target" "sed -i 's|^ARG BUILD_FROM=.*|ARG BUILD_FROM=ghcr.io/smk762/argus-iris:$IRIS_BROKER_TAG|' /addons/argus_iris_broker/Dockerfile"
-  echo "The add-on builds on ghcr.io/smk762/argus-iris:$IRIS_BROKER_TAG on that machine."
+  ssh "$@" "$target" "sed -i 's|^ARG BUILD_FROM=.*|ARG BUILD_FROM=ghcr.io/smk762/vramstoker:$IRIS_BROKER_TAG|' /addons/argus_iris_broker/Dockerfile"
+  echo "The add-on builds on ghcr.io/smk762/vramstoker:$IRIS_BROKER_TAG on that machine."
 fi
 
 cat <<'NEXT'

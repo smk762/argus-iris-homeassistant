@@ -136,12 +136,12 @@ async def main() -> int:
     options = read_options()
     config = write_config(options)
     env = os.environ | {
-        "IRIS_CONFIG": str(config),
-        "IRIS_STATE_DIR": str(DATA),
-        "IRIS_GENERATE_CALLER_TOKEN": "1",
+        "VRAMSTOKER_CONFIG": str(config),
+        "VRAMSTOKER_STATE_DIR": str(DATA),
+        "VRAMSTOKER_GENERATE_CALLER_TOKEN": "1",
         # Lets the dashboard's writes through under whatever host name Home Assistant is opened with, and tells the
         # dashboard not to ask for a token. It grants nothing: the proxy below adds the tokens.
-        "IRIS_INGRESS": "1",
+        "VRAMSTOKER_INGRESS": "1",
         # Still /root after dropping privileges, where the broker would look for a settings file it cannot read.
         "HOME": str(DATA),
     }
@@ -149,11 +149,11 @@ async def main() -> int:
     async with httpx.AsyncClient(timeout=10) as client:
         url = await pairing_url(client)
     if url:
-        env["IRIS_PAIRING_URL"] = url  # read by brokers from 0.6.0; older ones ignore it
+        env["VRAMSTOKER_PAIRING_URL"] = url
     if isinstance(options.get("agent_token"), str) and options["agent_token"].strip():
-        env["IRIS_AGENT_TOKEN"] = options["agent_token"].strip()
+        env["VRAMSTOKER_AGENT_TOKEN"] = options["agent_token"].strip()
     broker = await asyncio.create_subprocess_exec(
-        "argus-iris", "serve", "--host", "0.0.0.0", "--port", str(BROKER_PORT), env=env
+        "vramstoker", "serve", "--host", "0.0.0.0", "--port", str(BROKER_PORT), env=env
     )
 
     allowed = frozenset(filter(None, os.environ.get("IRIS_ADDON_INGRESS_PEERS", "").split(","))) or SUPERVISOR_INGRESS
