@@ -34,7 +34,7 @@ Open it under **Network** when something on the LAN has to reach the broker:
 
 Reading needs no token. Every write on that port still needs one.
 
-With a 0.6.0 broker or newer, the command on the **Connect** tab carries Home Assistant's own LAN address and the port you set, however you opened Home Assistant. While the port is closed, the tab says so instead. Restart the add-on after changing either.
+The command on the **Connect** tab carries Home Assistant's own LAN address and the port you set, however you opened Home Assistant. While the port is closed, the tab says so instead. Restart the add-on after changing either.
 
 When Home Assistant is on its own VLAN, the broker here also has to reach port 9110 on every GPU machine, and announcing agents need a rule back to port 8120 on Home Assistant. A firewall that blocks the IoT network from starting connections into the rest of the LAN blocks the first of these: there, a broker on the GPU side, with one rule from Home Assistant to it, is simpler.
 

@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- Broker 0.8.0, from 0.5.0: the redesigned dashboard, a benchmark, power draw per GPU and many fixes. Read "Security: read before upgrading" under 0.6.0 and 0.7.0 in the [broker's changelog](https://github.com/smk762/vramstoker/blob/dev/CHANGELOG.md): some setups need a change on the GPU machines.
 - The add-on and its sidebar panel are called **vramstoker**, the broker's name since its 0.8.0. The slug is unchanged, so this is an ordinary update: the data, tokens and options stay.
-- The add-on tells the broker Home Assistant's LAN address and published port, so the **Connect** tab's command no longer carries a remote-access name. Takes effect with a 0.6.0 broker.
+- The add-on tells the broker Home Assistant's LAN address and published port, so the **Connect** tab's command no longer carries a remote-access name.
 
 ## 0.2.1
 
